@@ -1,0 +1,54 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/arena.gd" id="1_arena"]
+
+[sub_resource type="RectangleShape2D" id="TopBottomWall"]
+size = Vector2(1520, 40)
+
+[sub_resource type="RectangleShape2D" id="SideWall"]
+size = Vector2(40, 1080)
+
+[sub_resource type="RectangleShape2D" id="ObstacleOne"]
+size = Vector2(130, 54)
+
+[sub_resource type="RectangleShape2D" id="ObstacleTwo"]
+size = Vector2(64, 110)
+
+[node name="Arena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="TopWall" type="StaticBody2D" parent="."]
+position = Vector2(0, -535)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="TopWall"]
+shape = SubResource("TopBottomWall")
+
+[node name="BottomWall" type="StaticBody2D" parent="."]
+position = Vector2(0, 535)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BottomWall"]
+shape = SubResource("TopBottomWall")
+
+[node name="LeftWall" type="StaticBody2D" parent="."]
+position = Vector2(-740, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LeftWall"]
+shape = SubResource("SideWall")
+
+[node name="RightWall" type="StaticBody2D" parent="."]
+position = Vector2(740, 0)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="RightWall"]
+shape = SubResource("SideWall")
+
+[node name="MushroomCluster" type="StaticBody2D" parent="."]
+position = Vector2(-180, 90)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="MushroomCluster"]
+shape = SubResource("ObstacleOne")
+
+[node name="SporeGrowth" type="StaticBody2D" parent="."]
+position = Vector2(260, -115)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="SporeGrowth"]
+shape = SubResource("ObstacleTwo")
