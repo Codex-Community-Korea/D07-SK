@@ -13,6 +13,10 @@ const DASH_DURATION: float = 0.12
 const DASH_COOLDOWN: float = 1.0
 const FIRE_INTERVAL: float = 0.24
 
+@onready var operative: Sprite2D = $Operative
+@onready var muzzle: Marker2D = $Muzzle
+@onready var flash: Polygon2D = $Muzzle/Flash
+
 var current_health: int
 var is_dead: bool = false
 var _dash_timer: float = 0.0
@@ -26,22 +30,23 @@ func _ready() -> void:
 	add_to_group("player")
 	current_health = max_health
 	health_changed.emit(current_health, max_health)
-	queue_redraw()
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+
+
+func _exit_tree() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-	var aim_input := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
-	if not aim_input.is_zero_approx():
-		rotation = aim_input.angle()
-
 	_dash_timer = maxf(0.0, _dash_timer - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
-	_hit_flash = maxf(0.0, _hit_flash - delta)
 	if _hit_flash > 0.0:
-		queue_redraw()
+		_hit_flash = maxf(0.0, _hit_flash - delta)
+		if _hit_flash == 0.0:
+			operative.self_modulate = Color.WHITE
 
 	var move_input: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if move_input.length_squared() > 0.0:
@@ -58,6 +63,10 @@ func _physics_process(delta: float) -> void:
 		velocity = move_input * MOVE_SPEED
 	move_and_slide()
 
+	var aim := get_global_mouse_position() - global_position
+	if not aim.is_zero_approx():
+		rotation = aim.angle()
+
 	if _fire_cooldown <= 0.0 and (Input.is_action_just_pressed("fire") or Input.is_action_pressed("fire")):
 		_fire_pulse()
 		_fire_cooldown = FIRE_INTERVAL
@@ -68,7 +77,7 @@ func take_damage(amount: int = 1) -> void:
 		return
 	current_health = maxi(0, current_health - amount)
 	_hit_flash = 0.12
-	queue_redraw()
+	operative.self_modulate = Color(1.0, 0.38, 0.24)
 	health_changed.emit(current_health, max_health)
 	if current_health == 0:
 		is_dead = true
@@ -79,15 +88,15 @@ func take_damage(amount: int = 1) -> void:
 func _fire_pulse() -> void:
 	if projectile_scene == null:
 		return
-	var direction: Vector2 = Vector2.RIGHT.rotated(rotation)
 	var projectile: PulseProjectile = projectile_scene.instantiate() as PulseProjectile
-	projectile.position = global_position + direction * 20.0
-	projectile.setup(direction)
+	# The rifle extends past our collision circle. Stop at a point-blank target or wall.
+	var ray := PhysicsRayQueryParameters2D.create(global_position, muzzle.global_position, projectile.collision_mask)
+	var hit := get_world_2d().direct_space_state.intersect_ray(ray)
+	var origin: Vector2 = hit.get("position", muzzle.global_position)
+	projectile.setup(global_position.direction_to(muzzle.global_position))
+	projectile.position = get_tree().current_scene.to_local(origin)
 	get_tree().current_scene.add_child(projectile)
 
-
-func _draw() -> void:
-	var body_color: Color = Color(1.0, 0.54, 0.2, 1.0) if _hit_flash > 0.0 else Color(0.2, 0.9, 0.8, 1.0)
-	draw_circle(Vector2.ZERO, 12.0, Color(0.035, 0.09, 0.12, 1.0))
-	draw_circle(Vector2.ZERO, 9.0, body_color)
-	draw_line(Vector2(4.0, 0.0), Vector2(21.0, 0.0), Color(0.8, 0.96, 0.94, 1.0), 4.0, true)
+	flash.global_position = origin
+	flash.modulate.a = 1.0
+	create_tween().tween_property(flash, "modulate:a", 0.0, 0.07)
