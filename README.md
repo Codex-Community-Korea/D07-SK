@@ -2,7 +2,7 @@
 
 **Campus War: AI Game Build** · 2026년 12월 20일 · 서울대학교 39동 · D조 D07 **SK**
 
-[제출 보고서 PDF · 5쪽 (4쪽 결말 포함)](LOST_SIGNAL.pdf) · [상세 작전 안내](expedition/README.md) · [에셋 기록](expedition/ASSETS.md)
+[상세 작전 안내](expedition/README.md) · [에셋 기록](expedition/ASSETS.md)
 
 > “우현에 불이 붙었다. 여기는… 지구 대표단… 제발, 누가 좀…”
 
