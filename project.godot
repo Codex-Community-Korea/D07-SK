@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="LOST SIGNAL"
-run/main_scene="res://scenes/main/main.tscn"
+run/main_scene="res://scenes/ui/prologue.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [autoload]
@@ -39,25 +39,9 @@ move_down={
 "deadzone": 0.2,
 "events": [Object(InputEventKey,"physical_keycode":83)]
 }
-aim_left={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194319)]
-}
-aim_right={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194321)]
-}
-aim_up={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194320)]
-}
-aim_down={
-"deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":4194322)]
-}
 fire={
 "deadzone": 0.2,
-"events": [Object(InputEventKey,"physical_keycode":70)]
+"events": [Object(InputEventMouseButton,"button_index":1)]
 }
 gravity_burst={
 "deadzone": 0.2,

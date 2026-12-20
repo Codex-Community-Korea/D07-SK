@@ -6,12 +6,16 @@ Godot 4 / GDScript로 2인 팀이 제한 시간 7–8시간 안에 완성하는 
 
 ## MVP 경험
 
+먼 훗날, 우주연맹에 가입한 인류는 토머스 행성과 수교한다. 금과 보석을 수교 선물로 실은 지구 대표단의 우주선이 알 수 없는 이유로 항로를 벗어나 연맹 관할 밖의 미지의 행성에 추락한다. 지구는 마지막 신호가 잡힌 곳으로 정예 부대를 파견한다. 플레이어의 임무는 대표단 구조다. 추락 원인은 오프닝에서 밝히지 않는다.
+
+프로젝트를 실행하면 `scenes/ui/prologue.tscn`이 열린다. Enter 또는 Space로 네 장면을 넘기고, Esc로 바로 전투에 들어간다. 전투와 재투입은 `scenes/main/main.tscn`에서 처리한다. 오프닝 대사를 바꿀 때는 `assets/story/signal_pixel.ttf`에 새 글자가 있는지 확인한다. 이 글꼴은 현재 대사에 필요한 글자 위주로 만들었다.
+
 플레이어는 어두운 균류 행성의 한 구역에 투입되어 Pulse Rifle로 외계 생물을 상대하고, Gravity Burst로 적을 밀쳐 독성 포자 구역에 넣는다. 현장 기록 2개를 확보하면 신호 중계기를 작동시켜 원정을 완료한다. 사망하면 현재 대원은 KIA 처리되고, 다음 식별 번호의 대원이 투입된다. 이 순환에서 발견 기록은 게임 실행 중 유지한다.
 
 ## 반드시 구현할 범위
 
 - 한 화면 안팎 크기의 고정형 Fungal Forest 전장 1개. 맵 배치는 수작업으로 만들고 적 출현 위치만 몇 지점 중에서 무작위 선택한다.
-- WASD로 이동하고 방향키로 8방향 조준한다. 방향키를 놓으면 마지막 조준 방향을 유지한다. F로 Pulse Rifle을 발사하고 길게 누르면 연사한다. Space로 대시한다.
+- WASD로 이동하고 마우스 커서 방향으로 조준한다. 좌클릭으로 Pulse Rifle을 발사하고 길게 누르면 연사한다. Space로 대시한다.
 - 우클릭 Gravity Burst는 재사용 대기시간이 있는 특수 기능으로 구현한다.
 - 서로 다른 행동을 가진 적 2종: 플레이어를 추적해 접근하는 Stalker, 느리게 접근하고 사망 시 잠깐 독성 구역을 남기는 Spore Carrier.
 - 중력 파동으로 적을 밀어 독성 구역에 넣을 수 있는 단일 환경 상호작용.
@@ -28,6 +32,7 @@ Godot 4 / GDScript로 2인 팀이 제한 시간 7–8시간 안에 완성하는 
 ```text
 project.godot
 scenes/
+  ui/prologue.tscn
   main/main.tscn
   player/player.tscn
   enemies/stalker.tscn
@@ -36,6 +41,7 @@ scenes/
   world/field_log.tscn
   world/signal_beacon.tscn
 scripts/
+  prologue.gd
   game_manager.gd
   player.gd
   enemy_base.gd
