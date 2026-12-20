@@ -1,16 +1,18 @@
 extends Player
 
 const Art = preload("res://expedition/art.gd")
+const Regions = preload("res://expedition/regions.gd")
+var ui_click := false
 var boost := 0.0
 var stride := 0.0
 var immunity := 0.0
 
 func _ready() -> void:
 	super()
-	$Camera2D.limit_left = -1728
-	$Camera2D.limit_right = 1728
-	$Camera2D.limit_top = -1152
-	$Camera2D.limit_bottom = 1152
+	$Camera2D.limit_left = int(Regions.WORLD.position.x)
+	$Camera2D.limit_right = int(Regions.WORLD.end.x)
+	$Camera2D.limit_top = int(Regions.WORLD.position.y)
+	$Camera2D.limit_bottom = int(Regions.WORLD.end.y)
 	$Camera2D.reset_smoothing()
 
 func heal(points: int) -> void:
@@ -36,9 +38,15 @@ func _physics_process(delta: float) -> void:
 	boost = maxf(boost - delta, 0)
 	if boost > 0:
 		_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	if not Input.is_action_pressed("fire"):
+		ui_click = false
 	super(delta)
 	stride += velocity.length() * delta / 24
 	queue_redraw()
+
+func _fire_pulse() -> void:
+	if not ui_click:
+		super()
 
 func take_damage(amount: int = 1) -> void:
 	if immunity <= 0 and _dash_timer <= 0:

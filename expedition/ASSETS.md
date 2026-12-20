@@ -16,6 +16,12 @@ cat expedition/*.gd > /tmp/lost-signal-text
 pyftsubset /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc --font-number=1 --text-file=/tmp/lost-signal-text --unicodes="U+0020-007E" --output-file=assets/fonts/FieldSans.otf --name-IDs='*'
 ```
 
+## 장면과 구역별 그림
+
+- `assets/field/chapters.png`는 수교, 출항, 추락, 구조 명령 순으로 배치한 2×2 프롤로그 그림이다.
+- `assets/field/ground.png`의 2×2 지면 순서는 균류 숲, 설원, 사막, 정글이다. 셰이더가 구역 경계에서 두 지면을 혼합한다.
+- `assets/field/biomes.png`는 투명 배경의 4×4 시트다. 첫 세 줄에는 각각 설원, 사막, 정글의 생물과 지형이 있다. 마지막 줄에는 착륙선의 닫힌 모습과 열린 모습, 예물함, 신호 장치가 있다. `art.gd`에서 16~31번을 사용한다.
+
 ## 추가 소재를 찾을 때
 
 | 어디에서 | 찾는 방법 | 이 프로젝트에 쓰는 법 |

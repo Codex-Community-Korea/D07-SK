@@ -1,33 +1,49 @@
 extends Node2D
 
 const Art = preload("res://expedition/art.gd")
+const Regions = preload("res://expedition/regions.gd")
 const CREATURE = preload("res://expedition/creature.tscn")
 const NAMES = ["YUN", "PARK", "HAN", "KIM", "LEE", "CHO"]
-const RELAY = Vector2(160,-920)
-const LOG_A = Vector2(-1030,700)
-const LOG_B = Vector2(1040,460)
+const RELAY = Vector2(-2300,-1810)
+const LOG_A = Vector2(-2420,620)
+const LOG_B = Vector2(1240,-1690)
 const PROMPTS = {
 	2:"조종사 진우와 대화", 3:"의무관 수아와 대화", 6:"정찰 드론 연결",
-	7:"신호 중계기 접속", 12:"응급 키트 사용", 13:"소총 과충전", 14:"탐사 기록 복구"
+	7:"신호 중계기 접속", 12:"응급 키트 사용", 13:"소총 과충전", 14:"대표단 기록 복구", 30:"외교 예물 확인"
 }
-enum State { BRIEFING, ACTIVE, PAUSED, KIA, COMPLETE }
+enum State { BRIEFING, ACTIVE, PAUSED, KIA, COMPLETE, STORY, LANDING, GUIDE }
 const SUPPLIES = {
 	LOG_A:14, LOG_B:14, RELAY:7,
-	Vector2(-126,-78):2, Vector2(840,504):3, Vector2(124,76):6,
+	Vector2(-126,-78):2, Vector2(1030,-1580):3, Vector2(124,76):6,
 	Vector2(-385,194):12, Vector2(690,268):12, Vector2(-983,475):12,
 	Vector2(367,-701):12, Vector2(-558,-355):12,
 	Vector2(265,137):13, Vector2(-760,740):13, Vector2(860,-425):13,
-	Vector2(-310,-750):13
+	Vector2(-310,-750):13,
+	Vector2(-2520,745):30, Vector2(-1520,515):13, Vector2(-2175,380):12,
+	Vector2(-1140,-365):12, Vector2(-2830,-1540):13, Vector2(-2000,-1260):12,
+	Vector2(1185,-880):12, Vector2(858,-1850):13, Vector2(-1050,-1480):13
 }
-const STALKERS = [Vector2(310,65), Vector2(368,-205), Vector2(-960,850),
-	Vector2(-1240,84), Vector2(1170,740), Vector2(1350,-174), Vector2(-280,-880), Vector2(-639,-460)]
-const CARRIERS = [Vector2(-337,30), Vector2(-670,385), Vector2(-1130,470), Vector2(646,410),
-	Vector2(1060,190), Vector2(590,-610), Vector2(238,-760)]
+const STALKERS = [Vector2(310,65), Vector2(368,-205), Vector2(1170,740), Vector2(1350,-174)]
+const CARRIERS = [Vector2(-337,30), Vector2(646,410), Vector2(1060,190)]
+const SENTRIES = [
+	Vector2(-820,190),Vector2(-1260,550),Vector2(-1770,220),Vector2(-2130,705),
+	Vector2(-2480,330),Vector2(-2950,1020),Vector2(-1470,-310),Vector2(-3230,380),
+	Vector2(-930,-827),Vector2(-1610,-1170),Vector2(-2260,-1520),Vector2(-2040,-1920),
+	Vector2(-2660,-2040),Vector2(-3240,-1400),Vector2(-1560,-1800),Vector2(-2340,-840),
+	Vector2(35,-740),Vector2(515,-795),Vector2(780,-1430),Vector2(1080,-1930),
+	Vector2(1600,-1650),Vector2(1840,-760),Vector2(-400,-1410),Vector2(410,-2060)
+]
 const TRANSCRIPTS = {
-	LOG_A:"비행 기록   /   추락 6분 전, 행성에서 우리 조난 신호가 먼저 송신됐다.",
-	LOG_B:"의무 기록   /   균사체가 실종 대원들의 마지막 심장 박동을 반복하고 있다."
+	LOG_A:"비행 기록   /   항로 이탈 6분 전, 미지의 행성에서 우리 조난 신호가 먼저 왔다.",
+	LOG_B:"의무 기록   /   대표단 생존 확인. 설원 중계기로 지구에 좌표를 보낼 수 있다."
 }
 var state := State.BRIEFING
+var chapter := 0
+var elapsed := 0.0
+var guide_return := State.ACTIVE
+var first_contact := true
+const CHAPTER_LENGTH := 6.0
+const LANDING_LENGTH := 4.3
 var sites := SUPPLIES.duplicate()
 var speaker := 0
 var logs: Array[Vector2] = []
@@ -62,6 +78,45 @@ func objective() -> Vector2:
 		return LOG_B
 	return LOG_A
 
+# The HUD runs while the scene tree is paused. Only it advances these cutscenes.
+func advance_intro(skip_story := false) -> void:
+	elapsed = 0
+	match state:
+		State.BRIEFING:
+			state = State.STORY
+			chapter = 0
+		State.STORY:
+			chapter += 1
+			if skip_story or chapter >= 4:
+				state = State.LANDING
+				player.visible = false
+		State.LANDING:
+			_spawn()
+			player.visible = true
+			player.immunity = 1.2
+			player.get_node("Camera2D").offset = Vector2.ZERO
+			player.get_node("Camera2D").force_update_scroll()
+			queue_redraw()
+			guide_return = State.ACTIVE
+			state = State.GUIDE
+
+func tick_intro(delta: float) -> void:
+	if state not in [State.STORY, State.LANDING]:
+		return
+	elapsed += delta
+	if elapsed >= (CHAPTER_LENGTH if state == State.STORY else LANDING_LENGTH):
+		advance_intro()
+
+func toggle_guide() -> void:
+	if state == State.GUIDE:
+		first_contact = false
+		state = guide_return
+		get_tree().paused = state != State.ACTIVE
+	elif state in [State.ACTIVE, State.PAUSED]:
+		guide_return = state
+		state = State.GUIDE
+		get_tree().paused = true
+
 func begin() -> void:
 	if state == State.COMPLETE:
 		RunState.operative_number = 1
@@ -75,15 +130,15 @@ func begin() -> void:
 	get_tree().paused = false
 
 func _spawn() -> void:
-	for p in STALKERS + CARRIERS:
+	for p in STALKERS + CARRIERS + SENTRIES:
 		if not $Forest.blocked(p):
 			_add_enemy(p, p in CARRIERS)
 
 func _add_enemy(p: Vector2, carrier: bool) -> void:
 	var enemy = CREATURE.instantiate()
-	enemy.carrier = carrier
+	enemy.carrier = carrier and Regions.at(p) == Regions.FOREST
 	enemy.position = p
-	if carrier:
+	if enemy.carrier:
 		enemy.max_health = 3
 		enemy.move_speed = 48
 		enemy.died.connect(_release_spores)
@@ -153,7 +208,7 @@ func _physics_process(delta: float) -> void:
 		var angle := randf()*TAU
 		for i in 2:
 			var p: Vector2 = player.position + Vector2.from_angle(angle + i*0.65)*327
-			if p.abs().x < 1670 and p.abs().y < 1100 and not $Forest.blocked(p):
+			if Regions.WORLD.grow(-50).has_point(p) and not $Forest.blocked(p):
 				_add_enemy(p,i == 1 and waves%2 == 0)
 
 func _update_clouds(delta: float) -> void:
@@ -173,11 +228,11 @@ func _interact(p: Vector2) -> void:
 	message_time = 4.5
 	match sites[p]:
 		2:
-			message = "진우   /   서남쪽 잔해에 비행 기록을 두고 왔어요. 연두색 포자를 조심해요."
+			message = "진우   /   서쪽 사막에 대표단 함선이 추락했어요. 비행 기록을 찾아 주세요."
 			return
 		3:
 			player.heal(player.max_health)
-			message = "수아   /   상처를 치료했어요. 저 소리, 우리 심장 박동과 정확히 일치해요."
+			message = "수아   /   치료했어요. 피신한 대표단의 좌표는 근처 의무 기록에 있어요."
 			return
 		6:
 			drone = true
@@ -199,6 +254,9 @@ func _interact(p: Vector2) -> void:
 		13:
 			player.boost = 18
 			message = "펄스 소총 과충전   /   18초 동안 연사 속도 증가"
+		30:
+			message = "예물 보관함   /   금괴와 보석은 그대로다. 토머스 사절단의 봉인만 사라졌다."
+			return
 		14:
 			logs.append(p)
 			RunState.recovered_logs = logs.size()
@@ -207,6 +265,9 @@ func _interact(p: Vector2) -> void:
 	nearest = Vector2.INF
 
 func _draw() -> void:
+	if state not in [State.BRIEFING, State.STORY, State.LANDING]:
+		Art.shadow(self,Vector2(0,-48),64)
+		Art.sprite(self,29,Vector2(0,-102),143)
 	for c in clouds:
 		draw_circle(c.pos,75,Color("554dff8b"))
 		draw_arc(c.pos,75,0,TAU,48,Color("baff73"),1.5)
@@ -219,11 +280,13 @@ func _draw() -> void:
 		var size := 43 if id >= 12 else 68
 		if id == 7:
 			size = 175
-		var color := Art.GOLD if id in [7,13,14] else Art.MINT
+		elif id == 30:
+			size = 76
+		var color := Art.GOLD if id in [7,13,14,30] else Art.MINT
 		Art.shadow(self,p,size*0.35)
 		Art.glow(self,p,size*0.75,color,0.28)
 		Art.sprite(self,id,p-Vector2(0,size*0.33),size)
-		if id in [14,7,2,3,6]:
+		if id in [14,7,2,3,6,30]:
 			var v := p-Vector2(0,size*0.9+8)
 			draw_polyline(PackedVector2Array([v+Vector2(-5,-5),v,v+Vector2(5,-5)]),color,2)
 	if drone:
