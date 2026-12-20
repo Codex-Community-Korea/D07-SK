@@ -1,0 +1,63 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_manager"]
+[ext_resource type="PackedScene" path="res://scenes/world/arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_manager")
+
+[node name="Arena" parent="." instance=ExtResource("2_arena")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Health" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 420.0
+offset_bottom = 48.0
+theme_override_colors/font_color = Color(0.6, 1, 0.87, 1)
+theme_override_font_sizes/font_size = 18
+text = "VITALS 05 / 05"
+
+[node name="Status" type="Label" parent="HUD"]
+offset_left = 20.0
+offset_top = 48.0
+offset_right = 680.0
+offset_bottom = 76.0
+theme_override_colors/font_color = Color(0.76, 0.84, 0.88, 1)
+theme_override_font_sizes/font_size = 14
+text = "OPERATIVE #001 // SIGNAL TRACE INCOMPLETE"
+
+[node name="Controls" type="Label" parent="HUD"]
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -450.0
+offset_top = -38.0
+offset_right = -20.0
+offset_bottom = -14.0
+theme_override_colors/font_color = Color(0.52, 0.64, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "WASD MOVE   •   ARROWS AIM   •   F FIRE   •   SPACE DASH"
+horizontal_alignment = 2
+
+[node name="GameOver" type="Label" parent="HUD"]
+visible = false
+process_mode = 3
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -70.0
+offset_right = 300.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(0.93, 0.32, 0.38, 1)
+theme_override_font_sizes/font_size = 26
+text = "OPERATIVE KIA"
+horizontal_alignment = 1
+vertical_alignment = 1
