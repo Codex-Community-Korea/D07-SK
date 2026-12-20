@@ -13,9 +13,9 @@ const SCREEN = Rect2(0,0,960,540)
 const Regions = preload("res://expedition/regions.gd")
 const Field = preload("res://expedition/forest.gd")
 const PASSAGES := {
-	Regions.DESERT: "조종사가 남긴 신호가 사막 쪽으로 이어진다.",
-	Regions.JUNGLE: "발신기 기록에 정글 속 의무소가 남아 있다.",
-	Regions.ARCTIC: "생존자의 마지막 좌표는 설원 한가운데다."
+	Regions.DESERT: "사막 너머에서 죽은 조종사가 다시 구조를 요청한다.",
+	Regions.JUNGLE: "전지 없는 발신기에서 두 번째 목소리가 들린다.",
+	Regions.ARCTIC: "서린이 남긴 마지막 좌표는 설원 한가운데다."
 }
 const CHAPTERS = preload("res://assets/field/chapters.png")
 const CREW = preload("res://assets/field/crew.png")
@@ -26,20 +26,20 @@ const NEXT := Rect2(748,463,172,49)
 const STORY = [
 	["01    /    FEDERATION", "첫 수교", "먼 미래, 인류는 우주연맹에 가입했다.",
 	"지구가 처음으로 외교 관계를 맺은 곳은 푸른 고리의 행성 토머스였다."],
-	["02    /    DEPARTURE", "토머스행 대표단", "지구는 수교를 기념해 토머스에 첫 대표단을 보냈다.",
-	"함선에는 두 행성의 우정을 기리는 금과 보석이 실렸다."],
-	["03    /    DISTRESS", "항로 이탈", "그런데 함선이 알 수 없는 이유로 항로를 벗어났다.",
-	"우주연맹의 관할 밖, 이름 없는 행성에 추락한 뒤 마지막 신호만 남았다."],
-	["04    /    RESCUE", "구조 명령", "지구는 신호가 끊긴 좌표로 정예 구조대를 급파했다.",
-	"네가 첫 번째 투입 대원이다. 실종된 대표단을 찾아 지구로 데려와라."]
+	["02    /    DEPARTURE", "토머스행 대표단", "통역관 류서린은 출항 전날, 대표단에 토머스의 인사를 가르쳤다.",
+	"“문을 두 번 두드리세요. 마지막 한 번은 안에 있는 사람 몫이에요.”"],
+	["03    /    DISTRESS", "항로 이탈", "항해 중 조난 신호가 들어왔다. 조종사 이도현은 구조를 위해 기수를 돌렸다.",
+	"6분 뒤, 대표단의 함선은 연맹 관할 밖의 이름 없는 행성에 추락했다."],
+	["04    /    RESCUE", "구조 명령", "먼저 내려간 정예 선발대마저 연락이 끊겼다.",
+	"너는 두 번째 구조대의 첫 대원이다. 살아 있는 사람을 데려와라."]
 ]
 const BRIEFING = [
 	["교전 지시", "이 행성의 토착 생물은 모두 적대적이다.",
 	"장치를 가동하면 소리를 따라 접근한다."],
 	["정찰 드론", "착륙선 동쪽에 우리 정찰 드론이 대기 중이다.",
 	"연결하면 적의 접근을 알리고 지도에 위치를 표시한다."],
-	["대표단 수색", "조종사와 의무관의 신호를 추적해라.",
-	"두 기록을 회수하고 중계기로 구조 좌표를 송신해라."]
+	["대표단 수색", "조종사와 의무관의 기록에서 생존자를 찾아라.",
+	"중계기로 좌표를 전송한 뒤 함께 귀환해라."]
 ]
 @onready var game = get_parent().get_parent()
 var clock := 0.0
@@ -72,6 +72,8 @@ func _button_rect() -> Rect2:
 			return Rect2(650,440,222,46)
 		game.State.STORY, game.State.BRIEFING:
 			return NEXT
+		game.State.COMPLETE:
+			return Rect2(650,440,222,46)
 	return Rect2(369,332,222,46)
 
 func _skip() -> void:
@@ -135,8 +137,8 @@ func _briefing() -> void:
 		1:
 			_drone_scan(center)
 		2:
-			_crew_signal(center+Vector2(-78,-8),1,"조종사")
-			_crew_signal(center+Vector2(78,-8),2,"의무관")
+			_crew_signal(center+Vector2(-78,-8),1,"조종사 이도현")
+			_crew_signal(center+Vector2(78,-8),2,"의무관 한수진")
 	var segment: float = 594.0/BRIEFING.size()
 	for i in BRIEFING.size():
 		var x: float = 55.0+segment*i
@@ -232,6 +234,19 @@ func _landing() -> void:
 func _crossing() -> void:
 	var t: float = game.elapsed
 	var outgoing: int = game.biome()
+	if game.stage == game.Stage.SURVEY:
+		_weather(outgoing)
+		draw_rect(Rect2(0,0,960,58),INK)
+		draw_rect(Rect2(0,440,960,100),INK)
+		_label(Vector2(42,38),"01    /    DRONE LINK",15,Art.MINT)
+		var greeting: bool = t < 2.75
+		var source: String = "드론" if greeting else game.callsign()
+		var line: String = "돌아오셨군요, %s 대원." % game.callsign() if greeting else "…난 오늘 처음 내려왔는데."
+		_label(Vector2(480,475),source,15,Art.MINT if greeting else Art.GOLD,KOREAN,true)
+		_label(Vector2(480,508),line,19,PAPER,KOREAN,true)
+		_skip()
+		draw_rect(SCREEN,Color(INK,smoothstep(game.LINK_LENGTH-game.SECTOR_FADE,game.LINK_LENGTH,t)))
+		return
 	if not game.crossing_biomes() or t < game.SECTOR_FADE:
 		_weather(outgoing)
 		draw_rect(SCREEN,Color(INK,smoothstep(0.0,game.SECTOR_FADE,t)))
@@ -320,3 +335,73 @@ func _weather(region: int, opacity := 1.0) -> void:
 			_:
 				p += Vector2(sin(clock*0.42+i)*13,-clock*speed)
 				draw_circle(p.posmodv(SCREEN.size),0.65+i%3*0.4,Color(tint,(0.3+0.21*sin(clock+i))*opacity))
+
+func _knock() -> void:
+	var t: float = game.elapsed
+	_weather(game.biome())
+	draw_rect(Rect2(0,0,960,60),INK)
+	draw_rect(Rect2(0,440,960,100),INK)
+	_label(Vector2(44,38),"08    /    SHELTER     +     FIRST CONTACT",15,Art.GOLD)
+	var title := "구조대"
+	var line := "똑."
+	if t >= 6.45:
+		title = "통역관 류서린"
+		line = "밖에서 두 번 두드린 건 당신이 처음이에요. 제 목소리는 계속 들렸는데."
+	elif t >= 4.65:
+		title = "통역관 류서린"
+		line = "…늦었잖아요."
+	elif t >= 2.95:
+		title = "문 안쪽"
+		line = "똑."
+	elif t >= 1.42:
+		title = ""
+		line = ""
+	elif t >= 0.88:
+		line = "똑.   똑."
+	elif t < 0.45:
+		line = ""
+	var accent := Art.GOLD if t<2.95 else Art.MINT
+	_label(Vector2(480,474),title,14,accent,KOREAN,true)
+	_label(Vector2(480,509),line,21,PAPER,KOREAN,true)
+	_skip()
+
+func _departure() -> void:
+	var t: float = game.elapsed
+	draw_rect(SCREEN,Color("040c17"))
+	if t < 10.55:
+		var ascent := smoothstep(0.0,10.5,t)
+		for i in 98:
+			var star := Vector2(fposmod(i*421.3,960),fposmod(i*i*33.73+t*3,540))
+			draw_circle(star,0.5+(i%4)*0.26,Color(PAPER,0.3+sin(t+i*1.3)*0.19))
+		var center := Vector2(470,1340+ascent*155)
+		for i in 12:
+			draw_circle(center,1080-i*4,Color(0.23,0.64,0.79,0.025+i*0.005))
+		draw_circle(center,1038,Color("2d526b"))
+		draw_circle(center+Vector2(0,9),1038,Color("132b42"))
+		for i in 6:
+			draw_arc(center,1038+i*3,-1.98,-1.18,80,Color(Art.MINT,0.43-i*0.07),1.25,true)
+		var craft := Vector2(480,270-116*ascent)
+		var scale := 1.0-0.55*ascent
+		for side in [-1,1]:
+			var jet := craft+Vector2(32*side,44)*scale
+			Art.glow(self,jet,37*scale,Art.MINT,0.74)
+			draw_line(jet,jet+Vector2(0,scale*(26+sin(t*54)*5)),Art.MINT,3*scale,true)
+		Art.sprite(self,28,craft,137*scale)
+		draw_rect(Rect2(0,0,960,58),INK)
+		draw_rect(Rect2(0,430,960,110),INK)
+		_label(Vector2(42,36),"EVAC    /    "+game.callsign(),15,Art.MINT)
+		var source := "관제소"
+		var line := "통역관 류서린 탑승 확인. 전원 안전벨트 착용."
+		if t >= 7.15:
+			source = "드론"
+			line = "…우리 구조선입니다. 아직 보내지 않은 신호예요."
+		elif t >= 3.3:
+			line = "잠깐. 지상에서 구조선 추락 신호가 들어온다. 발신자는?"
+		_label(Vector2(480,469),source,15,Art.MINT,KOREAN,true)
+		_label(Vector2(480,505),line,19,PAPER,KOREAN,true)
+		draw_rect(SCREEN,Color(INK,1.0-smoothstep(0.0,0.5,t)+smoothstep(10.0,10.55,t)))
+	else:
+		_label(Vector2(480,210),"DISTRESS SIGNAL    /    "+game.callsign(),16,Art.PINK,FACE,true)
+		_label(Vector2(480,284),"T  -  06:00",69,PAPER,FACE,true)
+		_label(Vector2(480,330),"조난 신호 발신 예정 시각까지 6분",19,Art.PINK,KOREAN,true)
+	_skip()
