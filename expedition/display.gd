@@ -1,5 +1,6 @@
 extends "res://expedition/opening.gd"
 
+const Radio = preload("res://expedition/field_radio.gd")
 const MAP_RECT := Rect2(560,111,312,218)
 const JOURNAL := Rect2(650,367,222,43)
 const PREVIOUS := Rect2(88,442,48,40)
@@ -25,12 +26,15 @@ func _process(delta: float) -> void:
 			if _button_rect().has_point(mouse) or (not reading and (JOURNAL.has_point(mouse) or _weapon_at(mouse) >= 0)) or (reading and _over_arrows(mouse)):
 				cursor = Input.CURSOR_POINTING_HAND
 		game.State.TRANSIT:
-			if game.stage == game.Stage.SURVEY and SKIP.has_point(mouse):
+			if (game.recording.active() and (NEXT.has_point(mouse) or SKIP.has_point(mouse))) or (game.stage == game.Stage.SURVEY and SKIP.has_point(mouse)):
 				cursor = Input.CURSOR_POINTING_HAND
 		game.State.MOD_SELECT:
 			cursor = Input.CURSOR_POINTING_HAND if MOD_CHOICE_A.has_point(mouse) or MOD_CHOICE_B.has_point(mouse) or _weapon_at(mouse) >= 0 else Input.CURSOR_ARROW
-		game.State.STORY, game.State.BRIEFING, game.State.LANDING, game.State.KNOCK, game.State.DEPARTURE:
-			if SKIP.has_point(mouse) or (game.state in [game.State.STORY,game.State.BRIEFING] and NEXT.has_point(mouse)):
+		game.State.STORY, game.State.BRIEFING:
+			if NEXT.has_point(mouse):
+				cursor = Input.CURSOR_POINTING_HAND
+		game.State.LANDING, game.State.KNOCK, game.State.DEPARTURE:
+			if SKIP.has_point(mouse):
 				cursor = Input.CURSOR_POINTING_HAND
 		_:
 			if _button_rect().has_point(mouse) or (game.state == game.State.COMPLETE and _over_arrows(mouse)):
@@ -43,19 +47,30 @@ func _input(event: InputEvent) -> void:
 	var accept := event.is_action_pressed("ui_accept")
 	var mouse: Vector2 = make_input_local(event).position if event is InputEventMouseButton else Vector2.INF
 	var confirm := accept or (click and _button_rect().has_point(mouse))
+	var next_page := click and NEXT.has_point(mouse)
+	if event is InputEventKey:
+		next_page = event.pressed and not event.echo and event.keycode in [KEY_ENTER,KEY_KP_ENTER]
+	elif accept:
+		next_page = true
 	match game.state:
 		game.State.TITLE:
 			if confirm:
 				game.advance_intro()
-		game.State.STORY, game.State.BRIEFING, game.State.LANDING:
-			var skip := escape or (click and SKIP.has_point(mouse))
-			if skip or accept or (game.state != game.State.LANDING and click and NEXT.has_point(mouse)):
-				game.advance_intro(skip)
+		game.State.STORY, game.State.BRIEFING:
+			if next_page:
+				game.advance_intro()
+		game.State.LANDING:
+			if escape or accept or (click and SKIP.has_point(mouse)):
+				game.advance_intro()
 		game.State.KNOCK, game.State.DEPARTURE:
 			if escape or (click and SKIP.has_point(mouse)):
 				game.finish_scene()
 		game.State.TRANSIT:
-			if escape or accept or (click and game.stage == game.Stage.SURVEY and SKIP.has_point(mouse)):
+			if game.recording.active():
+				var skip := escape or (click and SKIP.has_point(mouse))
+				if next_page or skip:
+					game.advance_recording(skip)
+			elif escape or accept or (click and game.stage == game.Stage.SURVEY and SKIP.has_point(mouse)):
 				game.arrive()
 		game.State.MOD_SELECT:
 			if escape:
@@ -138,7 +153,10 @@ func _draw() -> void:
 		game.State.LANDING:
 			_landing()
 		game.State.TRANSIT:
-			_crossing()
+			if game.recording.active():
+				game.recording.draw(self)
+			else:
+				_crossing()
 		game.State.ACTIVE:
 			_hud()
 		game.State.MOD_SELECT:
@@ -277,7 +295,10 @@ func _signal() -> void:
 	if game.task_running:
 		var status: String = game.task_status()
 		var tint: Color = Art.MINT if waves or game.in_range() else Art.GOLD
-		_subtitle(Vector2(480,49),status,15,tint)
+		if not status.is_empty():
+			_subtitle(Vector2(480,49),status,15,Art.PINK if game.incursion.active else tint)
+	elif not game.recorder.first_signal.is_empty() and game.recorder.nearby.is_empty():
+		_subtitle(Vector2(480,49),game.recorder.first_signal.name+"   /   구조 요청",15,Art.PINK)
 	for body in game.recorder.fallen:
 		if body.stage == game.stage and not body.found and body != game.recorder.nearby:
 			var label_pos: Vector2 = view*body.pos-Vector2(0,30)
@@ -304,6 +325,9 @@ func _signal() -> void:
 
 func _subtitle(at: Vector2, value: String, size_px: int, tint: Color) -> void:
 	at.x -= roundf(KOREAN.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x*0.5)
+	_caption_line(at,value,size_px,tint)
+
+func _caption_line(at: Vector2, value: String, size_px: int, tint: Color) -> void:
 	draw_string_outline(KOREAN,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px,5,Color(INK,0.9*tint.a))
 	_label(at,value,size_px,tint,KOREAN)
 
@@ -318,8 +342,72 @@ func _caption() -> void:
 	var source: String = packet.source
 	if game.arrival_time < 4.0 and packet.stage == game.stage:
 		source = "%02d   /   %s     ·     %s" % [game.stage+1,game.STAGES[game.stage].name,source]
+	if packet.cue in [Radio.Cue.PILOT,Radio.Cue.MEDIC,Radio.Cue.ECHO,Radio.Cue.DISTRESS]:
+		_recording(packet,age,alpha)
+		return
+	if packet.cue == Radio.Cue.SPOOF and (age < 0.48 or (age>1.49 and age<1.75)):
+		for i in 3:
+			var x := 425.0+sin(age*58+i)*7.0
+			draw_line(Vector2(x,465+4*i),Vector2(x+13,465+4*i),Color(Art.PINK,alpha),1.4)
 	_subtitle(Vector2(480,475),source,14,Color(accent,alpha))
 	_subtitle(Vector2(480,503),packet.line,17,Color(PAPER,alpha))
+
+# Only the intercepted portrait breaks up. Keep the words legible while moving.
+func _recording(packet: Dictionary, age: float, alpha: float) -> void:
+	var echo: bool = packet.cue in [Radio.Cue.ECHO,Radio.Cue.DISTRESS]
+	var cell := 2 if packet.cue == Radio.Cue.MEDIC else 1
+	if packet.cue == Radio.Cue.DISTRESS:
+		cell = 0
+	var tint := Art.GOLD if cell == 1 else Art.MINT
+	var width := KOREAN.get_string_size(packet.line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
+	var left := roundf(480.0-width*0.5+38.0)
+	var center := Vector2(left-46,486)
+	var dropout := echo and (age<0.48 or (age>1.49 and age<1.75) or (age>2.75 and age<2.98))
+	var accent := Color(Art.PINK if echo else tint,alpha)
+	draw_circle(center,32,Color(INK,alpha*0.86))
+	_portrait(center,cell,27.0,Color(1,0.94 if echo else 1.0,1,alpha*(0.54 if dropout else 1.0)))
+	if dropout:
+		var frame := floori(age*20)
+		for i in 3:
+			var y := (i*13+frame*7)%39-19
+			var shift := -6 if (frame+i)%2 else 6
+			var band := Rect2(center+Vector2(-19+shift,y),Vector2(38,4))
+			var size := CREW.get_size()
+			var src := Rect2(Vector2((cell+0.5-19.0/55.0)*size.x/3.0,(0.5+y/55.0)*size.y),Vector2(38*size.x/165.0,4*size.y/55.0))
+			draw_texture_rect_region(CREW,band,src,Color(1,0.68,0.75,alpha))
+	draw_arc(center,29,-PI/2,TAU-PI/2,52,Color(accent,0.4*alpha),1.0,true)
+	if age > 0.01:
+		draw_arc(center,29,-PI/2,-PI/2+TAU*age/packet.seconds,52,accent,2.0,true)
+	for i in 9:
+		var x := left+2+i*3
+		var height := 1.0+absf(sin(i*1.7+age*8.0))*5.0
+		draw_line(Vector2(x,470-height),Vector2(x,470+height),accent,1.5)
+	_caption_line(Vector2(left+35,475),packet.source,14,accent)
+	_caption_line(Vector2(left,503),packet.line,17,Color(PAPER,alpha))
+
+func _rescue_focus() -> String:
+	if not game.recorder.first_signal.is_empty():
+		return "아군 구조 신호 추적"
+	if game.shelter.answered or game.shelter.decoy:
+		return "류서린과 함께 귀환"
+	match game.stage:
+		game.Stage.TRIANGULATION:
+			return "안테나 세 곳의 수신 시각으로 조난 신호 발신지 추적"
+		game.Stage.WRECK:
+			return "발신기에서 조종사의 마지막 교신 상대 확인"
+		game.Stage.ESCORT:
+			return "슈트와 드론을 연결해 수진이 남긴 표식을 따라 의무소 찾기"
+		game.Stage.SECOND_TRACE:
+			return "의무관의 녹음기에서 서린이 간 대피소의 좌표 복원"
+		game.Stage.POWER:
+			return "전지 두 개로 대피소 열선과 통신탑에 전력 공급"
+		game.Stage.RELAY_DEFENSE:
+			if game.step_index == 0:
+				return "슈트와 통신탑을 연결해 착륙선을 대피소로 유도"
+			return "설원으로 이동한 생존자 구조"
+	if game.LOG_A in game.logs:
+		return "조종사의 신호를 따라 대표단 추적"
+	return "실종된 지구 대표단 수색"
 
 func _field_report() -> void:
 	draw_rect(SCREEN,Color(INK,0.93))
@@ -327,11 +415,16 @@ func _field_report() -> void:
 	var tint: Color = Regions.COLORS[game.biome()]
 	var seconds: int = floori(game.play_time)
 	_label(Vector2(88,65),"FIELD   /   "+game.callsign(),14,Art.MINT)
+	_label(Vector2(480,65),_rescue_focus(),15,Art.MINT,KOREAN,true)
 	_label(Vector2(792,65),"%02d : %02d" % [floori(seconds/60.0),seconds%60],16,DIM)
 	draw_line(Vector2(88,78),Vector2(872,78),LINE)
 	_label(Vector2(88,110),"%02d / %02d     %s" % [game.stage+1,game.STAGES.size(),Regions.NAMES[game.biome()]],13,tint,KOREAN)
 	_label(Vector2(86,146),current.name,24,PAPER,KOREAN)
 	var goal: String = game.task_status() if game.task_running else game.task.label
+	if not game.recorder.first_signal.is_empty():
+		goal = game.recorder.first_signal.name+"  /  구조 요청"
+	elif game.incursion.active and goal.is_empty():
+		goal = "조종사 기록 복원 중"
 	_label(Vector2(88,170),"%d / %d     %s" % [game.step_index+1,current.steps.size(),goal],14,Art.GOLD,KOREAN)
 	_label(Vector2(88,203),"장비  /  무기 강화",14,DIM,KOREAN)
 	Salvage.draw_icon(self,Vector2(447,198),Salvage.Kind.PART)
@@ -409,7 +502,7 @@ func _map() -> void:
 		draw_line(center+Vector2(52*i,-109),center+Vector2(52*i,109),Color(LINE,0.45))
 		draw_line(center+Vector2(-156,36*i),center+Vector2(156,36*i),Color(LINE,0.45))
 	for p: Vector2 in game.sites:
-		if p == game.task.pos:
+		if p == game.task.pos or game.sites[p] == 33:
 			continue
 		var marker := _map_point(p)
 		var id: int = game.sites[p]
@@ -423,7 +516,7 @@ func _map() -> void:
 			var mark := _map_point(body.pos)
 			for axis in [Vector2(3,3),Vector2(-3,3)]:
 				draw_line(mark-axis,mark+axis,Art.PINK,1.8)
-	if game.shelter.answered:
+	if game.shelter.answered or game.shelter.decoy:
 		draw_circle(_map_point(game.shelter.guest),3.0,PAPER)
 	if game.drone:
 		for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -466,7 +559,7 @@ func _mod_select() -> void:
 
 func _report() -> void:
 	draw_rect(SCREEN,Color(INK,0.9))
-	var info: String = game.task.label+" 도중 교신 두절   /   현장에 대원의 기록이 남았습니다."
+	var info: String = game.recorder.fallen.back().task+" 도중 교신 두절   /   현장에 대원의 기록이 남았습니다."
 	var tint := Art.PINK
 	_label(Vector2(480,167),"FEDERATION    /    "+game.callsign(),16,tint,FACE,true)
 	_label(Vector2(480,229),"SIGNAL LOST",52,PAPER,FACE,true)
@@ -524,10 +617,24 @@ func _roster() -> void:
 		if body.found:
 			recovered += 1
 	var seconds := floori(game.play_time)
+	var title := "FIRST CONTACT"
+	var result := "류서린 구조 성공   /   지구행 항로 확보"
+	var status := "서린과 함께 귀환"
+	var tint := Art.MINT
+	if game.shelter.outcome == game.Shelter.Outcome.DECEIVED:
+		title = "SIGNAL RESTORED"
+		result = "구조 실패   /   모방체가 지구 궤도에 진입했습니다"
+		status = "미확인 개체와 귀환"
+		tint = Art.PINK
+	elif game.shelter.outcome == game.Shelter.Outcome.ALONE:
+		title = "SIGNAL LOST"
+		result = "단독 귀환   /   마지막 수신지에서 통신 두절"
+		status = "류서린 미구조"
+		tint = Art.GOLD
 	_label(Vector2(88,56),"EVACUATION     /     OPERATION REPORT",15,Art.MINT)
 	_label(Vector2(789,56),"%02d : %02d" % [floori(seconds/60.0),seconds%60],16,DIM)
-	_label(Vector2(86,110),"구조 완료",35,PAPER,KOREAN)
-	_label(Vector2(88,146),"대표단 생존자  1명     /     통역관 류서린",17,Art.MINT,KOREAN)
+	_label(Vector2(86,110),title,37,tint,FACE)
+	_label(Vector2(88,146),result,17,PAPER,KOREAN)
 	_label(Vector2(520,146),"전사  %d명       기록 회수  %d / %d" % [lost.size(),recovered,lost.size()],16,DIM,KOREAN)
 	draw_line(Vector2(88,169),Vector2(872,169),LINE)
 	for row in PAGE_SIZE:
@@ -537,12 +644,12 @@ func _roster() -> void:
 		var alive := index==0
 		var y := 206+43*row
 		var name_tag: String = game.callsign() if alive else lost[index-1].name
-		var reason: String = "서린과 함께 귀환" if alive else "%02d    /    %s" % [lost[index-1].stage+1,lost[index-1].task]
+		var reason: String = status if alive else "%02d    /    %s" % [lost[index-1].stage+1,lost[index-1].task]
 		_label(Vector2(90,y),name_tag,18,PAPER)
 		_label(Vector2(279,y),reason,15,DIM,KOREAN)
 		if not alive and lost[index-1].found:
 			_label(Vector2(583,y),"유품 회수",14,Art.GOLD,KOREAN)
-		_label(Vector2(755,y),"EXTRACTED" if alive else "KIA",16,Art.MINT if alive else Art.PINK)
+		_label(Vector2(755,y),"EXTRACTED" if alive else "KIA",16,tint if alive else Art.PINK)
 		draw_line(Vector2(88,y+14),Vector2(872,y+14),Color(LINE,0.5))
 	_pages(lost.size()+1)
 	_button("새 작전","ENTER")

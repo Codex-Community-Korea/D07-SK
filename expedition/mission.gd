@@ -6,8 +6,10 @@ const CREATURE = preload("res://expedition/creature.tscn")
 const Salvage = preload("res://expedition/salvage.gd")
 const FIELD_EFFECT = preload("res://expedition/impact_effect.gd")
 const FieldRadio = preload("res://expedition/field_radio.gd")
+const Incursion = preload("res://expedition/incursion.gd")
 const SuitRecorder = preload("res://expedition/suit_recorder.gd")
 const Shelter = preload("res://expedition/shelter.gd")
+const Recordings = preload("res://expedition/recordings.gd")
 const NAMES = ["YUN", "PARK", "HAN", "KIM", "LEE", "CHO"]
 const RELAY = Regions.RELAY
 const LOG_A = Regions.FLIGHT_RECORD
@@ -37,12 +39,12 @@ const STAGES := [
 		"loot":{SCATTER_CACHE:15, ELITE_A:31},
 		"steps":[
 			{"pos":LOG_A, "id":14, "label":"조종사 시신 수색"},
-			{"pos":Vector2(315,-180), "id":6, "label":"퇴로 확보", "waves":2}
+			{"pos":Vector2(315,-180), "id":6, "label":"사막 쪽 퇴로 확보", "waves":2}
 		]
 	},
 	{
 		"name":"사막 삼각 측량", "region":Regions.DESERT,
-		"radio":"신호가 세 개입니다. 발신기는 하나인데.",
+		"radio":"같은 신호가 세 방향에서 옵니다. 안테나 세 곳의 수신 시각을 대조해 볼게요.",
 		"loot":{Vector2(80,210):12},
 		"steps":[
 			{"pos":Vector2(-345,175), "id":7, "label":"서쪽 안테나", "hold":7.0},
@@ -52,31 +54,31 @@ const STAGES := [
 	},
 	{
 		"name":"추락한 화물선", "region":Regions.DESERT,
-		"radio":"이도현의 구조 요청이 또 왔습니다. 이번엔 화물칸입니다.",
+		"radio":"화물칸에 조종사의 발신기가 있어요. 마지막 교신 상대를 찾을 수 있습니다.",
 		"loot":{ARC_CACHE:16, Vector2(205,140):12},
 		"steps":[
 			{"pos":Vector2(290,210), "id":30, "label":"화물칸 개방", "waves":3},
 			{"pos":Vector2(-350,-180), "id":13, "label":"발신기 회수"},
-			{"pos":Vector2(395,-125), "id":6, "label":"정글 신호 추적"}
+			{"pos":Vector2(395,-125), "id":6, "label":"의무관 신호 추적"}
 		]
 	},
 	{
 		"name":"밀림의 길잡이", "region":Regions.JUNGLE,
-		"radio":"의무관의 주파수를 잡았습니다. 저를 따라오세요.",
+		"radio":"의무소를 찾으려면 수진 씨가 남긴 응급 표식 다섯 개를 읽어야 해요.",
 		"loot":{ELITE_B:32, Vector2(270,80):12},
 		"steps":[
-			{"pos":Vector2(-390,165), "id":6, "label":"드론 호위",
+			{"pos":Vector2(-390,165), "id":6, "label":"드론 호위 시작",
 			 "path":[Vector2(-390,-205),Vector2(60,-205),Vector2(60,190),Vector2(410,190),Vector2(410,-155)]}
 		]
 	},
 	{
 		"name":"야전 의무소", "region":Regions.JUNGLE,
-		"radio":"의무관 한수진의 손에 녹음기가 있습니다.",
+		"radio":"마지막 표식이 여기서 끊겼어요. 수진 씨 손에 녹음기가 있습니다.",
 		"loot":{Vector2(-115,-190):12},
 		"steps":[
 			{"pos":LOG_B, "id":14, "label":"의무관 시신 수색"},
-			{"pos":Vector2(310,-185), "id":6, "label":"매복 돌파", "waves":3},
-			{"pos":Vector2(-345,-205), "id":7, "label":"구조 좌표 해독", "hold":12.0}
+			{"pos":Vector2(310,-185), "id":6, "label":"해독 단말까지 돌파", "waves":3},
+			{"pos":Vector2(-345,-205), "id":7, "label":"대피소 좌표 해독", "hold":12.0}
 		]
 	},
 	{
@@ -92,25 +94,26 @@ const STAGES := [
 	},
 	{
 		"name":"마지막 송신", "region":Regions.ARCTIC,
-		"radio":"대피소가 얼어붙었습니다. 중계기 전력으로 문을 녹일 수 있습니다.",
+		"radio":"눈보라로 착륙선이 우리를 못 찾습니다. 통신탑에서 착륙 좌표를 보내야 해요.",
 		"loot":{Vector2(195,95):12},
 		"steps":[
-			{"pos":RELAY, "id":7, "label":"중계기 가동", "hold":36.0},
-			{"pos":Shelter.DOOR, "id":33, "label":"대피소 문 두드리기"},
+			{"pos":RELAY, "id":7, "label":"착륙 좌표 송신", "hold":36.0},
+			{"pos":Shelter.CONTACT, "id":34, "label":"류서린 호위 시작"},
 			{"pos":Shelter.SHIP, "id":29, "label":"서린과 함께 탑승"}
 		]
 	}
 ]
 const TRANSCRIPTS = {
 	LOG_A:"추락 6분 전, 사막에서 우리 함선의 조난 신호가 먼저 왔다.",
-	LOG_B:"균사체가 죽은 사람의 목소리를 따라 해. 서린은 설원으로 보냈어."
+	LOG_B:"도현 씨가 문밖에 서 있어. 내가 사망을 확인했는데. 서린은 설원으로 보냈어."
 }
 const LOG_OWNERS = {LOG_A:"조종사 이도현",LOG_B:"의무관 한수진"}
 const ELITE_LOGS = {
 	31:["선발대  /  SEO  07","내 산탄총은 동쪽에 뒀다. 도현 씨 목소리가 들려도 따라가지 마."],
 	32:["선발대  /  JIN  12","서린 씨에게 내 목도리를 줬다. 눈밭에서도 잘 보일 거야."]
 }
-const DEPARTURE_LENGTH := 14.0
+const CODA_START := 18.0
+const DEPARTURE_LENGTH := CODA_START+10.0
 const MOD_IDS := ["overclock", "stabilizer"]
 const MOD_NAMES := ["과충전 코일", "위상 안정기"]
 const MOD_DESCRIPTIONS := [
@@ -126,7 +129,6 @@ const ENTRY_POINTS := [
 	Vector2(555,-310),Vector2(550,0),Vector2(550,310),Vector2(185,355),
 	Vector2(-50,360),Vector2(-320,350),Vector2(-550,310),Vector2(-550,0)
 ]
-const CHAPTER_LENGTH := 6.0
 const LANDING_LENGTH := 4.3
 const BURST_COOLDOWN := 3.0
 const BIOME_CROSSING := 4.6
@@ -139,6 +141,7 @@ const PACK_WARNING := 1.45
 var state := State.TITLE
 var stage: int = Stage.SURVEY
 var chapter := 0
+var recording := Recordings.new()
 var elapsed := 0.0
 var sites: Dictionary = {}
 var arrival_time := 0.0
@@ -146,6 +149,7 @@ var logs: Array[Vector2] = []
 var nearest := Vector2.INF
 var radio := FieldRadio.new()
 var recorder := SuitRecorder.new()
+var incursion := Incursion.new()
 var shelter := Shelter.new()
 var gear_notice := ""
 var gear_time := 0.0
@@ -160,6 +164,7 @@ var step_index := 0
 var task: Dictionary
 var task_running := false
 var hold_time := 0.0
+var landing_started := -INF
 var waypoint := 0
 var waves := 0
 var wave_size := 1
@@ -185,6 +190,7 @@ func _ready() -> void:
 	add_child(radio)
 	player.died.connect(_fallen)
 	beacon.stream = _beacon_tone()
+	radio.signature = beacon.stream
 	add_child(beacon)
 	rustle.stream = _approach_sound()
 	add_child(rustle)
@@ -249,8 +255,8 @@ func notify(text: String) -> void:
 	gear_notice = text
 	gear_time = 3.0
 
-func say(source: String, text: String, duration := 4.0) -> void:
-	radio.receive(stage,source,text,duration)
+func say(source: String, text: String, duration := 4.0, cue := FieldRadio.Cue.NONE) -> void:
+	radio.receive(stage,source,text,duration,true,cue)
 
 func _first_contact() -> void:
 	if stage == Stage.SURVEY:
@@ -262,26 +268,27 @@ func _report_step() -> void:
 	match stage:
 		Stage.TRIANGULATION:
 			if step_index == 0:
-				say("서쪽 안테나","14시 02분. 조난 신호 수신. 구조를 위해 항로 변경.")
+				say("서쪽 안테나","14시 02분. 조난 신호 수신. 구조를 위해 항로 변경.",4.0,FieldRadio.Cue.ANTENNA)
 			elif step_index == 1:
-				say("북쪽 안테나","14시 08분. 지면 충돌. 방금 들은 것과 똑같은 구조 요청입니다.")
+				say("북쪽 안테나","14시 08분. 지면 충돌. 방금 들은 것과 똑같은 구조 요청입니다.",4.0,FieldRadio.Cue.ANTENNA)
 			else:
-				say("동쪽 안테나","14시 14분. 같은 파형이 한 번 더. 간격은 정확히 6분입니다.")
+				say("동쪽 안테나","14시 14분. 또 6분 간격입니다. 신호가 온 곳은 추락한 화물선입니다.",4.0,FieldRadio.Cue.ANTENNA)
 		Stage.WRECK:
 			if step_index == 1:
-				say("드론","발신기 전지함이 비었습니다. 그런데 아직도 신호가 옵니다.",4.8)
-				say("이도현  /  비행 기록","누군가를 구하러 왔는데… 우리가 보낸 신호였어.",4.2)
+				say("드론","전지도 없는데 아직 신호가 옵니다. 마지막 교신 상대는 의무관 한수진.",4.8)
 		Stage.SECOND_TRACE:
-			if step_index == 2:
-				say("한수진  /  복구된 기록","서린아, 무전은 믿지 마. 문을 두 번 두드리면 한 번만 답해.")
+			if step_index == 0:
+				say("드론","녹음기에 대피소 좌표가 있어요. 저쪽 단말에 연결해야 읽을 수 있습니다.",4.4)
 		Stage.POWER:
 			if step_index == 1:
 				say("선발대  /  마지막 교신","균사체가 전파를 6분 전으로 돌려보낸다. 구조선에 알려야 해.",5.0)
 			elif step_index == 2:
-				say("드론","주황색 실밥입니다. 발자국이 대피소로 이어집니다.")
+				say("드론","주황색 목도리에서 풀린 실입니다. 발자국이 대피소로 이어집니다.")
 		Stage.RELAY_DEFENSE:
 			if step_index == 0:
-				say("관제소","좌표 수신. 문 너머를 확인해라.",2.5)
+				radio.cut()
+				say("관제소","류서린 신원 확인. 수색을 중단하고 표시 지점의 생존자를 호위하라.",3.8,FieldRadio.Cue.SPOOF)
+				say("류서린","문 좀 열어 줘. 나야. 추워.",3.0,FieldRadio.Cue.SPOOF)
 
 func callsign() -> String:
 	return "%s  /  %03d" % [NAMES[(RunState.operative_number-1) % NAMES.size()],RunState.operative_number]
@@ -290,6 +297,10 @@ func biome() -> int:
 	return STAGES[stage].region
 
 func objective() -> Vector2:
+	if incursion.active:
+		return player.position
+	if not recorder.first_signal.is_empty():
+		return recorder.first_signal.pos
 	if task_running and task.has("path"):
 		return drone_pos
 	if task_running and task.has("waves"):
@@ -307,11 +318,15 @@ func objective() -> Vector2:
 func can_recover() -> bool:
 	if recorder.nearby.is_empty():
 		return false
-	return nearest == Vector2.INF or player.position.distance_to(recorder.nearby.pos) < 34.0
+	return recorder.nearby == recorder.first_signal or nearest == Vector2.INF or player.position.distance_to(recorder.nearby.pos) < 34.0
 
 func action_prompt() -> String:
 	if can_recover():
 		return recorder.nearby.name+" 수색"
+	if nearest == Shelter.DOOR and sites.get(nearest) == 33:
+		return "문 두드리기"
+	if nearest == Shelter.SHIP and sites.get(nearest) == 29 and step_index == 1:
+		return "서린을 남기고 이륙" if shelter.confirm_time > 0.0 else "단독 이륙"
 	if nearest == task.pos:
 		return task.label
 	return PROMPTS[sites[nearest]]
@@ -336,6 +351,8 @@ func task_progress() -> float:
 	return clampf((waves - float(remaining) / wave_size) / float(task.waves),0,1)
 
 func task_status() -> String:
+	if incursion.active:
+		return incursion.status()
 	if task.has("waves"):
 		var alive := get_tree().get_node_count_in_group("enemies")
 		if alive == 0 and not pending_spawns.is_empty():
@@ -345,27 +362,37 @@ func task_status() -> String:
 			return "다음 교전   %d초" % ceili(maxf(0,wave_time))
 		return "교전   %d / %d     남은 적 %d" % [waves,task.waves,remaining]
 	if not in_range():
-		return "드론 연결 끊김" if task.has("path") else "신호 연결 끊김"
+		if task.has("path"):
+			return "드론 연결 끊김   /   표식 해독 중단"
+		if stage == Stage.RELAY_DEFENSE:
+			return "통신탑 연결 끊김   /   착륙 보류"
+		return "신호 연결 끊김"
 	if task.has("path"):
-		return "드론 호위   %d%%" % floori(task_progress() * 100.0)
+		return "의무소 추적   /   응급 표식  %d / %d" % [waypoint,task.path.size()]
+	if stage == Stage.RELAY_DEFENSE and hold_time >= 24.0:
+		return "착륙선 유도   %d초" % ceili(float(task.hold)-hold_time)
 	return "%s   %d초" % [task.label,ceili(float(task.hold)-hold_time)]
 
 # The HUD runs while the scene tree is paused. Only it advances these cutscenes.
-func advance_intro(skip_section := false) -> void:
-	elapsed = 0
+func advance_intro() -> void:
+	radio.impact.stop()
+	radio.receiver.stop()
+	elapsed = 0.0
 	match state:
 		State.TITLE:
 			state = State.STORY
+			radio.room_tone(false)
 			chapter = 0
 		State.STORY:
 			chapter += 1
-			if skip_section or chapter >= $HUD/Display.STORY.size():
+			if chapter >= $HUD/Display.STORY.size():
 				state = State.BRIEFING
 				chapter = 0
 		State.BRIEFING:
 			chapter += 1
-			if skip_section or chapter >= $HUD/Display.BRIEFING.size():
+			if chapter >= $HUD/Display.BRIEFING.size():
 				state = State.LANDING
+				radio.room.stop()
 				player.visible = false
 		State.LANDING:
 			player.visible = true
@@ -378,8 +405,16 @@ func advance_intro(skip_section := false) -> void:
 func crossing_biomes() -> bool:
 	return state == State.TRANSIT and biome() != STAGES[stage+1].region
 
+func advance_recording(skip := false) -> void:
+	if state != State.TRANSIT or not recording.active():
+		return
+	elapsed = 0.0
+	recording.advance(self,skip)
+	if not recording.active():
+		elapsed = SECTOR_FADE
+
 func arrive() -> void:
-	if state != State.TRANSIT:
+	if state != State.TRANSIT or recording.active():
 		return
 	_open_stage(stage+1)
 	player.ui_click = Input.is_action_pressed("fire")
@@ -395,33 +430,71 @@ func tick_intro(delta: float) -> void:
 			finish_scene()
 		return
 	if state == State.DEPARTURE:
+		var before := elapsed
 		elapsed += delta
+		if shelter.outcome == Shelter.Outcome.RESCUED:
+			for beat in [13.0,13.43,14.1]:
+				if before < beat and elapsed >= beat:
+					radio.knock(beat == 14.1)
+		elif shelter.outcome == Shelter.Outcome.ALONE and before < 10.55 and elapsed >= 10.55:
+			radio.knock(true)
+		elif shelter.outcome == Shelter.Outcome.DECEIVED and before < 14.1 and elapsed >= 14.1:
+			radio.echo()
+		if before < CODA_START and elapsed >= CODA_START:
+			radio.room_tone(true)
+		if shelter.outcome == Shelter.Outcome.DECEIVED and before < CODA_START+5.0 and elapsed >= CODA_START+5.0:
+			radio.echo()
 		if elapsed >= DEPARTURE_LENGTH:
 			finish_scene()
 		return
 	if state == State.TRANSIT:
 		elapsed += delta
+		if recording.active():
+			recording.tick(self,delta)
+			return
 		var duration := BIOME_CROSSING if crossing_biomes() else SECTOR_FADE
 		if elapsed >= (LINK_LENGTH if stage == Stage.SURVEY else duration):
 			arrive()
 		return
-	if state not in [State.STORY, State.BRIEFING, State.LANDING]:
+	if state == State.STORY or state == State.BRIEFING:
+		# Reading time only moves the camera and cues sound. Input turns the page.
+		var before := elapsed
+		elapsed += delta
+		if state == State.STORY:
+			if chapter == 2:
+				for beat in Shelter.BEATS:
+					if before < beat and elapsed >= beat:
+						radio.knock(beat == Shelter.BEATS.back())
+			elif chapter == 3 and before < 0.38 and elapsed >= 0.38:
+				radio.echo()
 		return
-	elapsed += delta
-	if elapsed >= (LANDING_LENGTH if state == State.LANDING else CHAPTER_LENGTH):
-		advance_intro()
+	if state == State.LANDING:
+		elapsed += delta
+		if elapsed >= LANDING_LENGTH:
+			advance_intro()
 
 func finish_scene() -> void:
 	if state == State.KNOCK:
 		shelter.taps = 3
 		shelter.open(self)
 		radio.impact.stop()
-		_finish_step()
+		sites.erase(Shelter.DOOR)
+		if step_index == 1:
+			_finish_step()
+		else:
+			$Forest.trace(Shelter.DOOR,Shelter.SHIP,29)
+		# With the channel exposed, the thing at the rendezvous gives chase.
+		_add_enemy(Shelter.CONTACT,false)
+		alerted = true
+		wave_time = 1.1
 		state = State.ACTIVE
 		get_tree().paused = false
 		player.ui_click = Input.is_action_pressed("fire")
 		radio.receive(stage,"통역관 류서린","밖에서 두 번 두드린 건 당신이 처음이에요. 제 목소리는 계속 들렸는데.",4.0,false)
 	elif state == State.DEPARTURE:
+		radio.cut()
+		radio.impact.stop()
+		radio.room.stop()
 		state = State.COMPLETE
 	elapsed = 0.0
 
@@ -442,6 +515,8 @@ func begin() -> void:
 	get_tree().paused = false
 
 func _open_stage(next: int) -> void:
+	recording.clear()
+	radio.room.stop()
 	var entering := next != stage or state == State.TITLE
 	if next != stage:
 		step_index = 0
@@ -476,7 +551,10 @@ func _prepare_stage() -> void:
 		sites[point] = id
 	$Forest.configure_stage(stage, biome())
 	_set_step()
-	alerted = false
+	if stage == Stage.RELAY_DEFENSE and step_index == 2:
+		shelter.guest = player.position+Vector2(32,12)
+		shelter.path.clear()
+	alerted = shelter.answered
 	pending_spawns.clear()
 	entry_time = 0.0
 	wave_time = 0.0
@@ -492,6 +570,9 @@ func _set_step(start := Vector2.ZERO) -> void:
 	waypoint = 0
 	nearest = Vector2.INF
 	sites[task.pos] = task.id
+	if shelter.waiting(self):
+		sites[Shelter.DOOR] = 33
+		sites[Shelter.SHIP] = 29
 	$Forest.trace(start,task.pos,task.id)
 	queue_redraw()
 
@@ -499,7 +580,8 @@ func _finish_step() -> void:
 	_report_step()
 	sites.erase(task.pos)
 	if stage == Stage.RELAY_DEFENSE and step_index == 0:
-		# The last transmission ends combat. Leave silence for the reply at the shelter.
+		# The lander can only home in once the suit has finished transmitting.
+		landing_started = play_time
 		salvage.recover_parts(player)
 		_silence_field()
 		_clear_combat()
@@ -508,21 +590,51 @@ func _finish_step() -> void:
 		if task.has("waves"):
 			wave_time = 7.0
 		step_index += 1
-		_set_step(task.pos)
+		_set_step(Shelter.DOOR if shelter.answered else task.pos)
 		return
 	nearest = Vector2.INF
 	salvage.recover_parts(player)
 	_silence_field()
-	if stage + 1 < STAGES.size():
-		# Keep the departing arena intact until the travel shot has faded out.
-		state = State.TRANSIT
-		elapsed = 0.0
-	else:
-		task_running = false
-		radio.ambience.stop()
-		state = State.DEPARTURE
-		elapsed = 0.0
+	# Keep the departing arena intact until the travel shot has faded out.
+	state = State.TRANSIT
+	elapsed = 0.0
 	get_tree().paused = true
+	recording.begin(self)
+
+func _evacuate(site: int) -> void:
+	match site:
+		33:
+			radio.cut()
+			radio.knock(false)
+			shelter.taps += 1
+			shelter.pulse_age = 0.0
+			if shelter.taps == 2:
+				shelter.side = -1.0 if player.position.x > Shelter.DOOR.x else 1.0
+				state = State.KNOCK
+				elapsed = Shelter.BEATS[1]
+				get_tree().paused = true
+		34:
+			shelter.recruit(self)
+			_finish_step()
+		29:
+			if step_index == 1:
+				if shelter.confirm_time <= 0.0:
+					shelter.confirm_time = 4.0
+					return
+				shelter.outcome = Shelter.Outcome.ALONE
+			elif shelter.guest.distance_to(Shelter.SHIP) > 118.0:
+				notify("서린이 따라올 때까지 기다리세요")
+				return
+			else:
+				shelter.outcome = Shelter.Outcome.RESCUED if shelter.answered else Shelter.Outcome.DECEIVED
+			nearest = Vector2.INF
+			salvage.recover_parts(player)
+			_silence_field()
+			radio.cut()
+			radio.ambience.stop()
+			state = State.DEPARTURE
+			elapsed = 0.0
+			get_tree().paused = true
 
 func _silence_field() -> void:
 	beacon.stop()
@@ -576,7 +688,7 @@ func _queue_pack(count: int) -> void:
 			# Hear the black box before the first pack reaches the player.
 			var protected_time := radio.remaining
 			for packet in radio.pending:
-				if packet.source in LOG_OWNERS.values():
+				if packet.source in LOG_OWNERS.values() or packet.source == "헬멧 진단" or packet.cue == FieldRadio.Cue.DISTRESS:
 					protected_time += packet.seconds
 			entry_time = maxf(entry_time,maxf(4.2-arrival_time,protected_time+0.5))
 		rustle.position = incoming[0]
@@ -608,9 +720,12 @@ func _add_enemy(p: Vector2, carrier: bool) -> void:
 	var enemy = CREATURE.instantiate()
 	enemy.carrier = carrier and biome() == Regions.FOREST
 	enemy.position = p
+	if incursion.active:
+		enemy.move_speed = 158.0
+		enemy.collision_mask |= 4
 	if enemy.carrier:
 		enemy.max_health = 3
-		enemy.move_speed = 48
+		enemy.move_speed = 94.0 if incursion.active else 48.0
 		enemy.died.connect(_release_spores)
 	enemy.impact_requested.connect(_on_creature_impact)
 	enemy.died.connect(_on_creature_died.bind(biome(), enemy.carrier))
@@ -625,6 +740,10 @@ func _on_creature_impact(at: Vector2, region: int, carrier: bool) -> void:
 func _on_creature_died(at: Vector2, region: int, carrier: bool) -> void:
 	_spawn_field_effect(at, FIELD_EFFECT.DEATH, region, carrier)
 	if state == State.ACTIVE:
+		if incursion.active:
+			incursion.drops += 1
+			if incursion.drops%4 != 1:
+				return
 		salvage.drop(to_local(at))
 
 func _spawn_field_effect(at: Vector2, kind: int, region: int, carrier: bool) -> void:
@@ -640,6 +759,8 @@ func _fallen() -> void:
 	if state != State.ACTIVE:
 		return
 	recorder.lost(self)
+	incursion.active = false
+	radio.cut()
 	_silence_field()
 	state = State.KIA
 	get_tree().paused = true
@@ -649,6 +770,7 @@ func redeploy() -> void:
 		return
 	RunState.operative_number += 1
 	_open_stage(stage)
+	recorder.handover(self)
 	notify("%s  /  신호 인계" % callsign())
 
 func change_mod_weapon(slot: int) -> void:
@@ -683,7 +805,7 @@ func _physics_process(delta: float) -> void:
 	gear_time = maxf(0.0,gear_time-delta)
 	radio.tick(delta)
 	recorder.tick(self,delta)
-	shelter.follow(player.position,delta)
+	shelter.tick(self,delta)
 	pulse = maxf(0,pulse-delta)
 	burst_cd = maxf(0,burst_cd-delta)
 	if Input.is_action_just_pressed("gravity_burst") and burst_cd <= 0:
@@ -713,7 +835,27 @@ func _physics_process(delta: float) -> void:
 	if state == State.ACTIVE and stage != Stage.SURVEY:
 		_update_task(delta)
 
+func _explain_operation() -> void:
+	match stage:
+		Stage.ESCORT:
+			radio.instruct(stage,"드론","표식은 대원님 슈트와 연결해야 읽을 수 있어요. 그동안 놈들을 막아 주세요.")
+		Stage.POWER:
+			if step_index == 3:
+				radio.instruct(stage,"드론","대피소 열선이 켜졌어요. 통신탑에 전력이 들어갈 때까지 여길 지켜 주세요.")
+		Stage.RELAY_DEFENSE:
+			radio.instruct(stage,"착륙선","슈트의 위치 신호를 잡았다. 착륙할 때까지 통신탑과 연결을 유지해라.")
+
+func _relay_update(previous: float) -> void:
+	# These reports follow transmitted data, not time spent fighting outside the link.
+	if previous < 12.0 and hold_time >= 12.0:
+		radio.instruct(stage,"드론","문에 붙은 얼음이 녹고 있어요. 안쪽에서 뭔가 문을 긁는 소리가 납니다.")
+	if previous < 24.0 and hold_time >= 24.0:
+		radio.instruct(stage,"착륙선","눈보라 속에 네 신호만 보인다. 조금만 더 버텨. 이제 내려간다.")
+
 func _update_task(delta: float) -> void:
+	if incursion.active:
+		incursion.tick(self,delta)
+		return
 	# Searching, scavenging and reading records do not alert the local wildlife.
 	if not alerted and not task_running and not carrying_cell():
 		return
@@ -729,7 +871,10 @@ func _update_task(delta: float) -> void:
 					_start_wave()
 			return
 		if task.has("hold") and in_range():
+			var previous := hold_time
 			hold_time += delta
+			if stage == Stage.RELAY_DEFENSE:
+				_relay_update(previous)
 			if hold_time >= float(task.hold):
 				_finish_step()
 				return
@@ -739,10 +884,12 @@ func _update_task(delta: float) -> void:
 			if drone_pos == destination:
 				waypoint += 1
 				if waypoint == 1:
-					say("이도현  /  드론 채널","수진아, 문 좀 열어 줘. 나야. 추워.",3.6)
+					say("이도현  /  드론 채널","수진아, 문 좀 열어 줘. 나야. 추워.",3.6,FieldRadio.Cue.ECHO)
 				elif waypoint == 2:
 					say(callsign(),"방금 그 목소리… 조종사잖아.",3.0)
 					say("드론","지난 10초간 제 스피커는 꺼져 있었습니다.",4.2)
+				elif waypoint == 3:
+					say("한수진  /  응급 표식 03","저체온 환자 한 명. 이름은 류서린. 손을 쥐면 아주 약하게 맞잡아 준다.",4.5,FieldRadio.Cue.MEDIC)
 				if waypoint == task.path.size():
 					_finish_step()
 					return
@@ -773,6 +920,9 @@ func _interact(p: Vector2) -> void:
 		return
 	var site_type: int = sites[p]
 	nearest = Vector2.INF
+	if stage == Stage.RELAY_DEFENSE and step_index > 0 and site_type in [29,33,34]:
+		_evacuate(site_type)
+		return
 	if p == task.pos:
 		if stage == Stage.SURVEY:
 			drone = true
@@ -784,17 +934,6 @@ func _interact(p: Vector2) -> void:
 		if stage == Stage.RELAY_DEFENSE and site_type == 7 and logs.size() < TRANSCRIPTS.size():
 			notify("대표단 기록 두 개가 필요합니다")
 			return
-		if stage == Stage.RELAY_DEFENSE and site_type == 33:
-			radio.remaining = 0.0
-			shelter.side = -1.0 if player.position.x > Shelter.DOOR.x else 1.0
-			state = State.KNOCK
-			elapsed = 0.0
-			get_tree().paused = true
-			return
-		if stage == Stage.RELAY_DEFENSE and site_type == 29:
-			if not shelter.answered or shelter.guest.distance_to(p) > 118.0:
-				notify("서린이 탑승하는 중입니다")
-				return
 		if stage == Stage.POWER and site_type == 13:
 			notify("발전소 전지 회수")
 			wave_time = 0.0
@@ -802,8 +941,9 @@ func _interact(p: Vector2) -> void:
 			logs.append(p)
 			searched_bodies.append(p)
 			RunState.recovered_logs = logs.size()
-			say(LOG_OWNERS[p],TRANSCRIPTS[p],5.5)
+			say(LOG_OWNERS[p],TRANSCRIPTS[p],5.5,FieldRadio.Cue.PILOT if p == LOG_A else FieldRadio.Cue.MEDIC)
 		if task.has("waves") or task.has("hold") or task.has("path"):
+			_explain_operation()
 			sites.erase(p)
 			task_running = true
 			wave_time = 0.0
@@ -813,7 +953,10 @@ func _interact(p: Vector2) -> void:
 			elif task.has("waves"):
 				_start_wave()
 			return
+		var first_search := stage == Stage.FIRST_TRACE and site_type == 14 and RunState.operative_number == 1
 		_finish_step()
+		if first_search:
+			incursion.start(self)
 		return
 	match site_type:
 		12:
@@ -855,6 +998,9 @@ func _draw() -> void:
 	elif stage == Stage.RELAY_DEFENSE:
 		Shelter.tracks(self,Vector2(-32,60),Shelter.DOOR,11)
 		shelter.draw(self)
+		if step_index > 0:
+			Art.sprite(self,7,RELAY-Vector2(0,38),112)
+			Art.glow(self,RELAY-Vector2(0,91),18,Art.MINT,0.65)
 	salvage.draw(self)
 	recorder.draw(self)
 	for body_pos: Vector2 in searched_bodies:
@@ -870,9 +1016,15 @@ func _draw() -> void:
 			size = 112
 		elif id == 29:
 			size = 143
+			var descent := (play_time-landing_started)/2.15
+			if descent < 1.0:
+				_draw_lander(p,descent)
+				continue
 		if id == 33:
 			continue
-		if id in [15,16]:
+		if id == 34:
+			Art.glow(self,p,37,color,0.23)
+		elif id in [15,16]:
 			_draw_weapon_cache(p,id)
 		elif id in [14,31,32]:
 			_draw_corpse(p,true)
@@ -898,9 +1050,28 @@ func _draw() -> void:
 			Art.glow(self,cell,23,Art.GOLD,0.45)
 			Art.sprite(self,13,cell,26)
 
+# The aircraft passes over the tower, brakes, then settles onto the boarding site.
+func _draw_lander(site: Vector2, t: float) -> void:
+	var ground := site+Vector2(1280,-424)*pow(1.0-t,1.6)
+	var lift := 1.0-smoothstep(0.15,1.0,t)
+	var craft := ground-Vector2(0,47+266*lift)
+	Art.shadow(self,ground,50-21*lift)
+	draw_set_transform(craft,-0.22*lift)
+	var power := 1.0-smoothstep(0.76,1.0,t)
+	for sign_x in [-1,1]:
+		var jet := Vector2(sign_x*41,20)
+		var end := jet+Vector2(0,(56+sin(t*136)*9)*power)
+		Art.glow(self,jet,56,Art.MINT,0.76*power)
+		draw_line(jet,end,Color(Art.MINT,0.68*power),10,true)
+		draw_line(jet,jet.lerp(end,0.73),Color.WHITE,3,true)
+	Art.sprite(self,28,Vector2.ZERO,143)
+	draw_set_transform(Vector2.ZERO)
+
 func _draw_approach() -> void:
 	for i in pending_spawns.size():
 		var lead: float = entry_time + i*ENTRY_INTERVAL
+		if incursion.active:
+			lead = maxf(incursion.next_entry,incursion.countdown-Incursion.LENGTH+1.85)+i*Incursion.INTERVAL
 		if lead > FIRST_WARNING:
 			break
 		var pos: Vector2 = pending_spawns[i]
@@ -930,10 +1101,31 @@ func _draw_operation() -> void:
 	var tint := Art.MINT if in_range() else Art.GOLD
 	draw_circle(center,radius,Color(tint,0.07))
 	draw_arc(center,radius,0,TAU,96,Color(tint,0.6),2,true)
-	if not escort:
+	if escort or stage == Stage.RELAY_DEFENSE:
+		_draw_uplink(center if escort else center-Vector2(0,68))
+	if escort:
+		var next_marker: Vector2 = task.path[mini(waypoint,task.path.size()-1)]
+		Art.glow(self,next_marker,31,tint,0.40)
+		draw_circle(next_marker,11,Color("09202a"))
+		draw_line(next_marker-Vector2(5,0),next_marker+Vector2(5,0),tint,3)
+		draw_line(next_marker-Vector2(0,5),next_marker+Vector2(0,5),tint,3)
+		var ping := fmod(signal_phase,1.8)/1.8
+		draw_arc(next_marker,12+17*ping,0,TAU,40,Color(tint,1.0-ping),1.7,true)
+	else:
 		Art.sprite(self,7,center-Vector2(0,38),112)
 		var angle := -PI/2 + TAU*task_progress()
 		draw_arc(center,radius-4,-PI/2,angle,96,tint,4,true)
+
+func _draw_uplink(target: Vector2) -> void:
+	if not in_range():
+		return
+	var origin: Vector2 = player.position-Vector2(0,20)
+	if origin.distance_to(target) < 34.0:
+		return
+	draw_line(origin,target,Color(Art.MINT,0.33),1.1,true)
+	var packet := origin.lerp(target,fmod(signal_phase*1.4,1.0))
+	draw_circle(packet,2.3,Art.MINT)
+	Art.glow(self,packet,8,Art.MINT,0.45)
 
 func _draw_spore_cloud(cloud: Dictionary) -> void:
 	var center: Vector2 = cloud.pos

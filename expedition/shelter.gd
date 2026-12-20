@@ -2,10 +2,18 @@ extends RefCounted
 
 const Art = preload("res://expedition/art.gd")
 const DOOR := Vector2(-120,-65)
+const CONTACT := Vector2(80,135)
+enum Outcome { NONE, DECEIVED, ALONE, RESCUED }
+
 const SHIP := Vector2(-390,190)
 const BEATS := [0.45,0.88,2.95]
 const LENGTH := 10.8
 var answered := false
+var decoy := false
+var outcome := Outcome.NONE
+var confirm_time := 0.0
+var pulse_age := 1.0
+var hint_time := 2.5
 var guest := DOOR
 var taps := 0
 var stride := 0.0
@@ -13,7 +21,35 @@ var facing := 1.0
 var side := 1.0
 var path: Array[Vector2] = []
 
+func waiting(game) -> bool:
+	return game.stage == game.Stage.RELAY_DEFENSE and game.step_index > 0 and not answered
+
+func tick(game, delta: float) -> void:
+	follow(game.player.position,delta)
+	if not waiting(game):
+		return
+	if game.player.position.distance_to(SHIP) >= 72.0:
+		confirm_time = 0.0
+	else:
+		confirm_time = maxf(0.0,confirm_time-delta)
+	pulse_age += delta
+	if taps > 0:
+		return
+	hint_time -= delta
+	if hint_time <= 0.0:
+		hint_time = 5.0
+		pulse_age = 0.0
+		if game.player.position.distance_to(DOOR) < 275.0:
+			game.radio.knock(true)
+			game.radio.impact.volume_db = -18.0
+
+func recruit(game) -> void:
+	decoy = true
+	guest = CONTACT
+	path = [game.player.position]
+
 func open(game) -> void:
+	decoy = false
 	answered = true
 	guest = DOOR+Vector2(32*side,8)
 	facing = -side
@@ -21,7 +57,7 @@ func open(game) -> void:
 
 # Travel along the rescuer's footsteps, including any detour around the ice.
 func follow(player: Vector2, delta: float) -> void:
-	if not answered:
+	if not (answered or decoy):
 		return
 	if path.is_empty() or path.back().distance_to(player) >= 13:
 		path.append(player)
@@ -68,6 +104,14 @@ func draw(game) -> void:
 		var x: float = side*(17+16*fraction)
 		game.draw_rect(Rect2(x-16*(1-fraction),-25,32*(1-fraction),68),Color("344658"))
 		game.draw_line(Vector2(x,-17),Vector2(x,34),steel,3)
+	if game.step_index == 0:
+		# Frost retreats as the power plant heats the sealed door.
+		var frost: float = 1.0-game.task_progress()
+		game.draw_rect(Rect2(-33,-25,66,68),Color(ice,0.33*frost))
+		for i in 9:
+			var x := -29+i*7
+			var length := (18+((i*17)%29))*frost
+			game.draw_colored_polygon(PackedVector2Array([Vector2(x-5,-25),Vector2(x+6,-25),Vector2(x,-25+length)]),Color(ice,0.84*frost))
 	for i in 3:
 		var color := Art.MINT if i==2 else Art.GOLD
 		game.draw_circle(Vector2((i-1)*14,-41),3,color if i<taps else steel)
@@ -77,14 +121,27 @@ func draw(game) -> void:
 		if age>=0 and age<0.64:
 			var tint := Art.MINT if i==2 else Art.GOLD
 			game.draw_arc(center,8+106*age,0,TAU,56,Color(tint,1.0-age/0.64),2,true)
+	if waiting(game) and game.state != game.State.KNOCK:
+		if pulse_age < 0.8:
+			game.draw_arc(center,8+84*pulse_age,0,TAU,52,Color(Art.GOLD,0.85-pulse_age),2,true)
+		var contact := guest if decoy else CONTACT
+		_person(game,contact,facing,sin(stride)*1.35,1.0,false)
+		if fmod(game.signal_phase,3.2)<0.14:
+			game.draw_line(contact-Vector2(16,31),contact+Vector2(20,-31),Color(Art.PINK,0.8),2)
 	if fraction <= 0.35:
 		return
 	var emergence := smoothstep(4.1,5.3,time)
 	var feet := guest if answered else DOOR+Vector2(32*side*emergence,-20+28*emergence)
 	var bob := sin(stride)*1.35 if answered else 0.0
+	_person(game,feet,facing if answered else -side,bob,fraction,true)
+
+func _person(game, feet: Vector2, direction: float, bob: float, fraction: float, scarf: bool) -> void:
 	Art.shadow(game,feet,18)
-	game.draw_set_transform(feet+Vector2(0,bob),0,Vector2(facing if answered else -side,1))
+	game.draw_set_transform(feet+Vector2(0,bob),0,Vector2(direction,1))
 	Art.sprite(game,3,Vector2(0,-25),60,Color(0.78,0.93,1.35,fraction))
+	if not scarf:
+		game.draw_set_transform(Vector2.ZERO)
+		return
 	# A saffron scarf matches the strip of cloth left by the power cells.
 	var tail := Vector2(-16,-27+sin(game.signal_phase*4.0)*2)
 	game.draw_polyline(PackedVector2Array([tail,Vector2(-6,-38),Vector2(1,-36),Vector2(7,-38)]),Color("d26b24"),3.6,true)

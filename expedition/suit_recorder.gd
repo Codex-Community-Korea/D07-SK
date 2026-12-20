@@ -6,6 +6,10 @@ const WINDOW := 5.0
 var fallen: Array[Dictionary] = []
 var buffer: Array[Dictionary] = []
 var nearby: Dictionary = {}
+var first_signal: Dictionary = {}
+var next_call := 0.0
+var call_index := 0
+var last_call_stage := -1
 var replay: Dictionary = {}
 var cursor := 0.0
 var next_sample := 0.0
@@ -26,10 +30,61 @@ func lost(game) -> void:
 	while buffer.size() > 1 and game.play_time-buffer[0].time > WINDOW:
 		buffer.pop_front()
 	fallen.append({"stage":game.stage,"pos":game.player.position,"name":game.callsign(),
-		"task":game.task.label,"samples":buffer.duplicate(),"found":false,"announced":false})
+		"task":"포위 돌파" if game.incursion.active else game.task.label,
+		"samples":buffer.duplicate(),"found":false,"announced":false})
+	if game.incursion.active:
+		first_signal = fallen.back()
 	reset_track()
 
+func handover(game) -> void:
+	var body: Dictionary = fallen.back()
+	if not first_signal.is_empty():
+		game.sites.erase(game.task.pos)
+		game.get_node("Forest").trace(game.player.position,first_signal.pos,14)
+		body = first_signal
+		body.announced = true
+	var line := "아직 살아 있다. 내 신호를 따라와 줘."
+	if body.name.ends_with("001"):
+		line = "여기 윤이다. 아직 살아 있어. 내 신호를 따라와 줘."
+	game.radio.replay_call(game.stage,body.name,line)
+	last_call_stage = -1
+	next_call = game.play_time+10.0
+	call_index = 0
+
+func _distress(game) -> void:
+	if fallen.is_empty() or game.play_time < next_call or game.radio.remaining > 0.0 or not game.radio.pending.is_empty():
+		return
+	if game.stage == game.Stage.RELAY_DEFENSE and game.step_index > 0:
+		return
+	# Keep the pilot's exchange on the drone channel uninterrupted.
+	if game.stage == game.Stage.ESCORT or last_call_stage == game.stage:
+		return
+	var body: Dictionary = fallen[call_index % fallen.size()]
+	var line := "여기야. 아직 살아 있어. 들리면 대답해 줘."
+	if not first_signal.is_empty():
+		line = "왜 안 와? 여기야. 내 신호를 따라와."
+	elif fallen.size() > 1:
+		line = "동쪽으로 와. 다른 신호는 믿지 마." if call_index%2 == 0 else "아니, 서쪽이야. 이쪽으로 와 줘."
+	elif game.stage == game.Stage.WRECK:
+		line = "나도 그 신호 들었어. 화물칸을 열어 줘."
+	elif game.stage == game.Stage.SECOND_TRACE:
+		line = "수진아, 문 좀 열어 줘. 나야. 추워."
+	elif game.stage == game.Stage.POWER:
+		line = "눈 위에 발자국이 있습니다. 발전소에서 끊깁니다."
+	elif game.stage == game.Stage.RELAY_DEFENSE:
+		line = "나 먼저 탔어. 이제 한 사람만 더 데려오면 돼."
+	game.radio.replay_call(game.stage,body.name,line)
+	call_index += 1
+	if not first_signal.is_empty():
+		next_call = game.play_time+8.0
+	elif fallen.size()>1 and call_index%2==1:
+		next_call = game.play_time+7.0
+	else:
+		last_call_stage = game.stage
+		next_call = game.play_time+28.0
+
 func tick(game, delta: float) -> void:
+	_distress(game)
 	var time: float = game.play_time
 	if time >= next_sample:
 		next_sample = time + SAMPLE_PERIOD
@@ -49,6 +104,9 @@ func tick(game, delta: float) -> void:
 		if distance < 165.0 and not body.announced and game.arrival_time > 0.5:
 			game.radio.receive(game.stage,"드론","아군 신호입니다. …%s 대원입니다." % body.name,3.0)
 			body.announced = true
+		if body == first_signal and distance < 72.0:
+			nearby = body
+			break
 		if distance < closest:
 			closest = distance
 			nearby = body
@@ -68,6 +126,14 @@ func recover(game) -> void:
 		if not packet.is_empty():
 			game.radio.receive(game.stage,replay.name+"  /  마지막 교신",packet.source+"   ·   "+packet.line,4.0,false)
 	game.radio.receive(game.stage,replay.name,line,3.5,false)
+	if replay == first_signal:
+		first_signal = {}
+		call_index = 0
+		game.sites[game.task.pos] = game.task.id
+		game.get_node("Forest").trace(replay.pos,game.task.pos,game.task.id)
+	game.radio.receive(game.stage,"헬멧 진단",replay.name+"   /   심박 없음. 송신기 파손. 전원 분리 완료.",3.8)
+	game.radio.replay_call(game.stage,replay.name,"왜 그냥 지나쳐? 나 여기 있잖아.")
+	next_call = game.play_time+20.0
 	nearby = {}
 
 func draw(game) -> void:
