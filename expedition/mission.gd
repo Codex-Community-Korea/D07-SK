@@ -56,6 +56,8 @@ var pulse := 0.0
 var burst_origin := Vector2.ZERO
 var burst_cd := 0.0
 var clouds: Array[Dictionary] = []
+var death_fx: Array[Dictionary] = []
+var storm_time := 0.0
 var waves := 0
 var wave_time := 14.0
 @onready var player = $Player
@@ -142,7 +144,12 @@ func _add_enemy(p: Vector2, carrier: bool) -> void:
 		enemy.max_health = 3
 		enemy.move_speed = 48
 		enemy.died.connect(_release_spores)
+	enemy.died.connect(_death_effect)
 	add_child(enemy)
+
+func _death_effect(p: Vector2) -> void:
+	death_fx.append({"pos":p,"time":0.42})
+	queue_redraw()
 
 func _release_spores(p: Vector2) -> void:
 	clouds.append({"pos":p,"life":5.0,"tick":0.25})
@@ -176,6 +183,16 @@ func redeploy() -> void:
 func _physics_process(delta: float) -> void:
 	if state != State.ACTIVE:
 		return
+	storm_time = maxf(0,storm_time-delta)
+	if Regions.at(player.position) == Regions.DESERT and storm_time <= 0:
+		storm_time = 23.0
+		message = "모래폭풍 접근   /   시야가 곧 흐려집니다"
+		message_time = 2.5
+	for fx in death_fx:
+		fx.time -= delta
+	if not death_fx.is_empty():
+		death_fx = death_fx.filter(func(fx): return fx.time > 0)
+		queue_redraw()
 	queue_redraw()
 	message_time -= delta
 	pulse = maxf(0,pulse-delta)
@@ -265,6 +282,13 @@ func _interact(p: Vector2) -> void:
 	nearest = Vector2.INF
 
 func _draw() -> void:
+	for fx in death_fx:
+		var age: float = 1.0-fx.time/0.42
+		var radius := 12+age*46
+		draw_arc(fx.pos,radius,0,TAU,20,Color(Art.GOLD,1-age),2+3*(1-age))
+		for i in 8:
+			var d := Vector2.from_angle(i*TAU/8+age*1.3)*radius
+			draw_circle(fx.pos+d,2.5*(1-age),Color(Art.MINT,1-age))
 	if state not in [State.BRIEFING, State.STORY, State.LANDING]:
 		Art.shadow(self,Vector2(0,-48),64)
 		Art.sprite(self,29,Vector2(0,-102),143)

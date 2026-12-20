@@ -14,6 +14,7 @@ const GROVES = [
 ]
 var groves: Array[Array] = []
 var clearings: Array[Vector2] = []
+var ground_specks := PackedVector2Array()
 
 func _ready() -> void:
 	var floor_sprite := Sprite2D.new()
@@ -29,6 +30,10 @@ func _ready() -> void:
 		_wall(Regions.CENTER + Vector2(0,side*(Regions.SPAN.y+15)), Vector2(Regions.WORLD.size.x,30))
 	for spec in GROVES:
 		_plant(Vector2(spec[0],spec[1]),spec[2],spec[3])
+	var speck_rng := RandomNumberGenerator.new()
+	speck_rng.seed = 1429
+	for i in 520:
+		ground_specks.append(Vector2(speck_rng.randf_range(-630,2420),speck_rng.randf_range(-470,1550)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7721
 	for i in 790:
@@ -58,11 +63,8 @@ func _plant(p: Vector2, id: int, size: int) -> void:
 	_wall(p, Vector2(size*0.61,size*0.34))
 
 func _draw() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1429
-	for i in 520:
-		var p := Vector2(rng.randf_range(-630,2420), rng.randf_range(-470,1550))
-		draw_circle(p, rng.randf_range(0.6,1.8), Color(Art.MINT,0.52))
+	for p in ground_specks:
+		draw_circle(p,1.1,Color(Art.MINT,0.52))
 	for g in groves:
 		var p: Vector2 = g[0]
 		var size: float = g[2]

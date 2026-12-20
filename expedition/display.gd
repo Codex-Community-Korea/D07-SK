@@ -71,6 +71,12 @@ func _draw() -> void:
 			_guide()
 		_:
 			_hud()
+			if game.state == game.State.ACTIVE and Regions.at(game.player.position) == Regions.DESERT and game.storm_time > 18:
+				var strength: float = 0.12+0.25*(game.storm_time-18)/5.0
+				draw_rect(SCREEN,Color("c68442",strength))
+				for i in 7:
+					var y := fposmod(clock*(150+i*21)+i*83,540)
+					draw_line(Vector2(0,y),Vector2(960,y-54),Color("ffd59f",0.11),8)
 			if game.state != game.State.ACTIVE:
 				_report()
 
