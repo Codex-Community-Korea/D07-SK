@@ -9,7 +9,7 @@ const LOG_A = Vector2(-2420,620)
 const LOG_B = Vector2(1240,-1690)
 const PROMPTS = {
 	2:"조종사 진우와 대화", 3:"의무관 수아와 대화", 6:"정찰 드론 연결",
-	7:"신호 중계기 접속", 12:"응급 키트 사용", 13:"소총 과충전", 14:"대표단 기록 복구", 30:"외교 예물 확인"
+	7:"신호 중계기 접속", 12:"응급 키트 사용", 13:"소총 과충전", 14:"대표단 기록 복구", 30:"외교 예물 확인",31:"숨겨진 포털 조사"
 }
 enum State { BRIEFING, ACTIVE, PAUSED, KIA, COMPLETE, STORY, LANDING, GUIDE }
 const SUPPLIES = {
@@ -21,7 +21,8 @@ const SUPPLIES = {
 	Vector2(-310,-750):13,
 	Vector2(-2520,745):30, Vector2(-1520,515):13, Vector2(-2175,380):12,
 	Vector2(-1140,-365):12, Vector2(-2830,-1540):13, Vector2(-2000,-1260):12,
-	Vector2(1185,-880):12, Vector2(858,-1850):13, Vector2(-1050,-1480):13
+	Vector2(1185,-880):12, Vector2(858,-1850):13, Vector2(-1050,-1480):13,
+	Vector2(-350,1250):31
 }
 const STALKERS = [Vector2(310,65), Vector2(368,-205), Vector2(1170,740), Vector2(1350,-174)]
 const CARRIERS = [Vector2(-337,30), Vector2(646,410), Vector2(1060,190)]
@@ -58,6 +59,7 @@ var burst_cd := 0.0
 var clouds: Array[Dictionary] = []
 var death_fx: Array[Dictionary] = []
 var storm_time := 0.0
+var chess_board: Control
 var waves := 0
 var wave_time := 14.0
 @onready var player = $Player
@@ -68,6 +70,10 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	player.died.connect(_fallen)
+	chess_board=Control.new()
+	chess_board.set_script(load("res://expedition/chess_soccer.gd"))
+	$HUD.add_child(chess_board)
+	chess_board.visible=false
 	get_tree().paused = true
 
 func callsign() -> String:
@@ -262,6 +268,11 @@ func _interact(p: Vector2) -> void:
 			else:
 				message = "중계기 잠김   /   두 개의 탐사 기록으로 주파수를 해독하세요."
 			return
+		31:
+			get_tree().paused=true
+			chess_board.start_game()
+			chess_board.visible=true
+			return
 		12:
 			if player.current_health >= player.max_health:
 				message = "생체 신호 정상   /   부상 시 사용할 수 있습니다."
@@ -301,6 +312,11 @@ func _draw() -> void:
 		draw_arc(burst_origin,172*(1-pulse/0.35),0,TAU,64,Color(Art.MINT,pulse/0.35),5)
 	for p: Vector2 in sites:
 		var id: int = sites[p]
+		if id==31 and player.position.distance_to(p)>190:continue
+		if id==31:
+			draw_arc(p,38+sin(Time.get_ticks_msec()*0.002)*5,0,TAU,32,Color("ce91ff",0.85),4)
+			draw_arc(p,25,0,TAU,28,Art.MINT,2)
+			continue
 		var size := 43 if id >= 12 else 68
 		if id == 7:
 			size = 175

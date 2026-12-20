@@ -9,7 +9,6 @@ var immunity := 0.0
 var recoil := 0.0
 var root_time := 0.0
 var biome_time := 0.0
-var status_clock := 0.0
 
 func _ready() -> void:
 	super()
@@ -43,16 +42,10 @@ func reset_run() -> void:
 func _physics_process(delta: float) -> void:
 	immunity = maxf(immunity - delta, 0)
 	boost = maxf(boost - delta, 0)
-	status_clock += delta
 	biome_time = maxf(0, biome_time-delta)
 	root_time = maxf(0,root_time-delta)
 	recoil = move_toward(recoil,0.0,delta*7.5)
 	var zone := Regions.at(position)
-	if zone == Regions.FOREST and status_clock >= 1.0:
-		status_clock = 0
-		take_damage(1)
-	elif zone != Regions.FOREST:
-		status_clock = 0
 	if zone == Regions.ARCTIC and biome_time <= 0:
 		biome_time = 11.0
 		velocity += Vector2.RIGHT.rotated(rotation)*270

@@ -186,7 +186,10 @@ func _map() -> void:
 	for p: Vector2 in game.sites:
 		var id: int = game.sites[p]
 		var v := center+(p-Regions.CENTER)/45
-		if id in [14,7]:
+		if id == 31:
+			draw_arc(v,5+sin(clock*4)*1.2,0,TAU,20,Color("d59aff",0.8),1.4)
+			draw_colored_polygon(PackedVector2Array([v+Vector2(0,-4),v+Vector2(4,0),v+Vector2(0,4),v+Vector2(-4,0)]),Color("d59aff"))
+		elif id in [14,7]:
 			var tint := Art.GOLD if id == 14 or game.logs.size()==2 else DIM
 			draw_rect(Rect2(v-Vector2(3,3),Vector2(6,6)),tint,id == 14)
 		elif id in [3,12]:
