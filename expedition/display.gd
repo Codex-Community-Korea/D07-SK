@@ -1,5 +1,10 @@
 extends "res://expedition/opening.gd"
 
+const MAP_RECT := Rect2(560,111,312,218)
+const RADIO_DURATION := 3.8
+
+const Salvage = preload("res://expedition/salvage.gd")
+
 func _process(delta: float) -> void:
 	clock += delta
 	game.tick_intro(delta)
@@ -10,14 +15,19 @@ func _process(delta: float) -> void:
 	var cursor := Input.CURSOR_ARROW
 	match game.state:
 		game.State.ACTIVE:
-			cursor = Input.CURSOR_POINTING_HAND if HELP.has_point(mouse) else Input.CURSOR_CROSS
+			cursor = Input.CURSOR_CROSS
+		game.State.PAUSED:
+			if _button_rect().has_point(mouse) or _weapon_at(mouse) >= 0:
+				cursor = Input.CURSOR_POINTING_HAND
+		game.State.TRANSIT:
+			cursor = Input.CURSOR_ARROW
 		game.State.MOD_SELECT:
-			cursor = Input.CURSOR_POINTING_HAND if MOD_CHOICE_A.has_point(mouse) or MOD_CHOICE_B.has_point(mouse) else Input.CURSOR_ARROW
-		game.State.STORY, game.State.LANDING:
-			if SKIP.has_point(mouse) or NEXT.has_point(mouse):
+			cursor = Input.CURSOR_POINTING_HAND if MOD_CHOICE_A.has_point(mouse) or MOD_CHOICE_B.has_point(mouse) or _weapon_at(mouse) >= 0 else Input.CURSOR_ARROW
+		game.State.STORY, game.State.BRIEFING, game.State.LANDING:
+			if SKIP.has_point(mouse) or (game.state != game.State.LANDING and NEXT.has_point(mouse)):
 				cursor = Input.CURSOR_POINTING_HAND
 		_:
-			if _button_rect().has_point(mouse) or (game.state == game.State.GUIDE and CLOSE.has_point(mouse)) or (game.state == game.State.PAUSED and HELP.has_point(mouse)):
+			if _button_rect().has_point(mouse):
 				cursor = Input.CURSOR_POINTING_HAND
 	Input.set_default_cursor_shape(cursor)
 
@@ -25,20 +35,19 @@ func _input(event: InputEvent) -> void:
 	var click := event.is_action_pressed("fire")
 	var escape := event.is_action_pressed("pause")
 	var accept := event.is_action_pressed("ui_accept")
-	var mouse := get_local_mouse_position()
+	var mouse: Vector2 = make_input_local(event).position if event is InputEventMouseButton else Vector2.INF
 	var confirm := accept or (click and _button_rect().has_point(mouse))
-	var help: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_H
 	match game.state:
-		game.State.BRIEFING:
+		game.State.TITLE:
 			if confirm:
 				game.advance_intro()
-		game.State.STORY, game.State.LANDING:
+		game.State.STORY, game.State.BRIEFING, game.State.LANDING:
 			var skip := escape or (click and SKIP.has_point(mouse))
-			if skip or accept or (click and NEXT.has_point(mouse)):
+			if skip or accept or (game.state != game.State.LANDING and click and NEXT.has_point(mouse)):
 				game.advance_intro(skip)
-		game.State.GUIDE:
-			if confirm or escape or help or (click and CLOSE.has_point(mouse)):
-				game.toggle_guide()
+		game.State.TRANSIT:
+			if escape or accept:
+				game.arrive()
 		game.State.MOD_SELECT:
 			if escape:
 				game.state = game.State.ACTIVE
@@ -53,27 +62,38 @@ func _input(event: InputEvent) -> void:
 				game.move_mod_choice(-1)
 			elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_RIGHT:
 				game.move_mod_choice(1)
+			elif click and _weapon_at(mouse) >= 0:
+				game.change_mod_weapon(_weapon_at(mouse))
 			elif click and MOD_CHOICE_A.has_point(mouse):
 				game.mod_choice = 0
 				game.choose_mod()
 			elif click and MOD_CHOICE_B.has_point(mouse):
 				game.mod_choice = 1
 				game.choose_mod()
-			elif confirm:
+			elif accept:
 				game.choose_mod()
-		game.State.STAGE:
-			if confirm:
-				game.begin()
-		game.State.ACTIVE, game.State.PAUSED:
-			if help or (click and HELP.has_point(mouse)):
-				game.toggle_guide()
-			elif game.state == game.State.ACTIVE and escape:
-				game.state = game.State.PAUSED
-				get_tree().paused = true
-			elif game.state == game.State.PAUSED and (escape or confirm):
-				game.begin()
-			else:
+		game.State.ACTIVE:
+			if not escape:
 				return
+			game.state = game.State.PAUSED
+			get_tree().paused = true
+		game.State.PAUSED:
+			if escape or confirm:
+				game.begin()
+			elif click:
+				var slot: int = _weapon_at(mouse)
+				if slot >= 0:
+					var id: String = game.player.get_weapon_id_for_slot(slot)
+					if _upgrade_rect(slot).has_point(mouse):
+						game.player.upgrade_weapon(id)
+					else:
+						game.player.select_weapon(slot)
+			elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U:
+				game.player.upgrade_weapon(game.player.active_weapon_id)
+			else:
+				for i: int in game.player.get_weapon_slot_count():
+					if event.is_action_pressed("weapon_slot_%d" % (i+1)):
+						game.player.select_weapon(i)
 		game.State.KIA:
 			if confirm or event.is_action_pressed("redeploy"):
 				game.redeploy()
@@ -86,24 +106,25 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _draw() -> void:
-	if game.state == game.State.BRIEFING:
-		_title()
-		return
 	match game.state:
+		game.State.TITLE:
+			_title()
 		game.State.STORY:
 			_story()
+		game.State.BRIEFING:
+			_briefing()
 		game.State.LANDING:
 			_landing()
-		game.State.GUIDE:
-			_guide()
-		game.State.STAGE:
-			_stage_card()
+		game.State.TRANSIT:
+			_crossing()
+		game.State.ACTIVE:
+			_hud()
 		game.State.MOD_SELECT:
 			_mod_select()
+		game.State.PAUSED:
+			_field_report()
 		_:
-			_hud()
-			if game.state != game.State.ACTIVE:
-				_report()
+			_report()
 
 func _title() -> void:
 	draw_texture_rect(KEY_ART,SCREEN,false)
@@ -126,120 +147,221 @@ func _title() -> void:
 	draw_line(Vector2(217,488),Vector2(270,488),LINE,1)
 	_label(Vector2(286,493),"첫 교신",13,DIM,KOREAN)
 
-func _portrait(index: int, at: Vector2, side: float) -> void:
-	var cell := float(CREW.get_height())
-	var src := Rect2(index * cell, 0, cell, cell).grow(-3)
-	draw_texture_rect_region(CREW, Rect2(at, Vector2.ONE * side), src)
-
 func _hud() -> void:
+	_weather(game.biome())
+	_vitals()
+	_weapon_hud()
+	_signal()
+	_caption()
+	if game.arrival_time < game.SECTOR_FADE and game.stage != game.Stage.SURVEY:
+		draw_rect(SCREEN,Color(INK,1.0-smoothstep(0.0,game.SECTOR_FADE,game.arrival_time)))
+
+func _vitals() -> void:
 	var player = game.player
-	var region: int = game.biome()
-	_weather(region)
 	var hp: int = player.current_health
-	var vital := Art.MINT if hp > 2 else Art.PINK
+	var tint: Color = Art.MINT if hp > 2 else Art.PINK
 	if player._hit_flash > 0:
 		draw_rect(SCREEN,Color(Art.PINK,player._hit_flash))
-	_plate(Rect2(18,17,202,63),vital)
-	_portrait(0,Vector2(23,23),51)
-	_label(Vector2(78,41),game.callsign(),15)
-	_label(Vector2(174,41),"%d / 5" % hp,13,vital)
-	for i in 5:
-		draw_rect(Rect2(78+25*i,53,22,9),vital if i < hp else LINE)
-	_map()
-	_plate(HELP, Art.MINT)
-	if HELP.has_point(get_local_mouse_position()):
-		draw_rect(HELP,Color(Art.MINT,0.17))
-	_label(Vector2(30,111),"H",15,Art.MINT)
-	_label(Vector2(53,111),"교전 안내",14,PAPER,KOREAN)
-	var current: Dictionary = game.STAGES[game.stage]
-	var tint: Color = Regions.COLORS[region]
-	_plate(Rect2(18,131,211,31),tint)
-	_label(Vector2(30,152),"%02d / %02d" % [game.stage+1,game.STAGES.size()],14,tint)
-	_label(Vector2(98,152),current.name,14,PAPER,KOREAN)
-	_plate(Rect2(796,121,146,26),tint)
-	_label(Vector2(869,139),Regions.NAMES[region],13,tint,KOREAN,true)
-	var target: Vector2 = game.objective()
-	var offset: Vector2 = target-player.position
-	_plate(Rect2(332,18,296,37),Art.GOLD)
-	var pivot := Vector2(351,36)
-	draw_set_transform(pivot,offset.angle())
-	draw_colored_polygon(PackedVector2Array([Vector2(-7,-7),Vector2(9,0),Vector2(-7,7),Vector2(-3,0)]),Art.GOLD)
+	# Keep the suit readout legible against snow without a panel.
+	var origin := Vector2(30,32)
+	var beat: float = 0.7 + 0.3*sin(clock*6.0) if hp <= 2 else 1.0
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
+		draw_line(origin-axis*6,origin+axis*6,INK,6)
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.DOWN]:
+		draw_line(origin-axis*6,origin+axis*6,Color(tint,beat),3)
+	for i: int in player.max_health:
+		var tick := Rect2(45+i*19,29,16,6)
+		draw_rect(tick.grow(1.5),Color(INK,0.85))
+		draw_rect(tick,Color(tint,beat) if i < hp else LINE)
+	var start: float = 45.0 + 19.0*player.max_health
+	if player._dash_cooldown > 0.0:
+		_charge(Vector2(start+12,32),1.0-player._dash_cooldown/player.DASH_COOLDOWN,true)
+	if game.burst_cd > 0.0:
+		_charge(Vector2(start+39,32),1.0-game.burst_cd/game.BURST_COOLDOWN,false)
+	if player.shields > 0:
+		Salvage.draw_icon(self,Vector2(34,60),Salvage.Kind.SHIELD)
+		_small_number(Vector2(50,65),str(player.shields))
+	if player.boost > 0.0:
+		Salvage.draw_icon(self,Vector2(88,60),Salvage.Kind.BOOST)
+		_small_number(Vector2(104,65),"%ds" % ceili(player.boost))
+
+func _small_number(at: Vector2, value: String) -> void:
+	draw_string_outline(FACE,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,14,4,INK)
+	_label(at,value,14)
+
+func _weapon_hud() -> void:
+	var player = game.player
+	var id: String = player.active_weapon_id
+	var accent: Color = player.get_weapon_color(id)
+	# Leave room for the relay and the player's head at the upper camera limit.
+	var view: Transform2D = game.get_canvas_transform()
+	var corner := Rect2(705,0,255,110)
+	if corner.has_point(view*player.position) or (not game.task.has("waves") and corner.has_point(view*game.task.pos)):
+		draw_set_transform(Vector2(-713,64))
+	var mod_name: String = player.get_weapon_mod_name(id)
+	var cost: int = player.upgrade_cost(id)
+	var ready: bool = cost > 0 and player.parts >= cost
+	draw_rect(Rect2(733,14,207,49),Color(INK,0.82))
+	draw_rect(Rect2(937,14,3,49),accent)
+	Art.weapon(self,id,Vector2(775,39),67)
+	_label(Vector2(818,34),player.get_weapon_name(id),14,accent)
+	_label(Vector2(818,53),"LV %d   %s" % [player.weapon_level(id),mod_name],12,PAPER)
+	var gold: Color = Art.GOLD if ready else DIM
+	_part_cost(Vector2(896,48),player.parts,gold)
+	if game.salvage.notice_time > 0.0:
+		var notice: String = game.salvage.notice
+		if ready and game.salvage.notice_color == Art.GOLD:
+			notice += "   /   ESC  무기 강화"
+		var alpha: float = smoothstep(0.0,0.35,game.salvage.notice_time)
+		_subtitle(Vector2(837,85),notice,14,Color(game.salvage.notice_color,alpha))
 	draw_set_transform(Vector2.ZERO)
-	_label(Vector2(370,42),game.task.label,15,PAPER,KOREAN)
-	_label(Vector2(517,42),"%d / %d" % [game.step_index+1,current.steps.size()],13,DIM)
-	_label(Vector2(577,42),"%d m" % ceili(offset.length()/10),14,Art.GOLD)
-	if game.carrying_cell():
-		_plate(Rect2(378,57,204,26),Art.GOLD)
-		_label(Vector2(480,76),"전지 운반 중   /   발전소 복귀",13,Art.GOLD,KOREAN,true)
-	if game.task_running:
-		var active: bool = game.task.has("waves") or game.in_range()
-		var accent := Art.MINT if active else Art.GOLD
-		_plate(Rect2(332,57,296,36),accent)
-		_label(Vector2(480,77),game.task_status(),14,accent,KOREAN,true)
-		draw_rect(Rect2(344,84,272,4),LINE)
-		draw_rect(Rect2(344,84,272*game.task_progress(),4),accent)
-	# Direction marker stays on-screen at the camera limits.
-	var point: Vector2 = game.get_canvas_transform() * target
-	if not Rect2(35,90,890,345).has_point(point):
-		var dir := point-SCREEN.get_center()
-		var v := SCREEN.get_center()+dir/maxf(absf(dir.x)/445,absf(dir.y)/178)
-		draw_set_transform(v,dir.angle())
-		draw_polyline(PackedVector2Array([Vector2(-6,-8),Vector2(2,0),Vector2(-6,8)]),Art.GOLD,3,true)
+
+func _part_cost(at: Vector2, count: int, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([at+Vector2(0,-6),at+Vector2(5,0),at+Vector2(0,6),at+Vector2(-5,0)]),color)
+	_label(at+Vector2(10,5),str(count),13,color)
+
+func _charge(at: Vector2, fraction: float, dash: bool) -> void:
+	draw_circle(at,10,Color(INK,0.85))
+	draw_arc(at,9,-PI/2,-PI/2+TAU*fraction,32,Art.MINT,1.6,true)
+	if dash:
+		draw_polyline(PackedVector2Array([at+Vector2(-2,-4),at+Vector2(2,0),at+Vector2(-2,4)]),PAPER,1.5,true)
+	else:
+		draw_arc(at,3.5,0,TAU,16,PAPER,1.5,true)
+
+func _signal() -> void:
+	var view: Transform2D = game.get_canvas_transform()
+	var point: Vector2 = view * game.objective()
+	var waves: bool = game.task_running and game.task.has("waves")
+	var between_waves: bool = waves and get_tree().get_node_count_in_group("enemies") == 0
+	if not between_waves and not SCREEN.grow(-12).has_point(point):
+		var dir: Vector2 = point-SCREEN.get_center()
+		var tip: Vector2 = SCREEN.get_center()+dir/maxf(absf(dir.x)/462.0,absf(dir.y)/255.0)
+		draw_set_transform(tip,dir.angle())
+		var mark := PackedVector2Array([Vector2(-6,-6),Vector2(0,0),Vector2(-6,6)])
+		draw_polyline(mark,Color(INK,0.85),5,true)
+		draw_polyline(mark,Art.PINK if waves else Art.GOLD,2.5,true)
 		draw_set_transform(Vector2.ZERO)
-	_plate(Rect2(18,475,264,50),Art.MINT)
-	_label(Vector2(31,495),"SPACE   대시",12,DIM,KOREAN)
-	_label(Vector2(131,495),"우클릭   중력 파동",12,DIM,KOREAN)
-	for bar in [[31,83,1-player._dash_cooldown],[131,135,1-game.burst_cd/3]]:
-		draw_rect(Rect2(bar[0],505,bar[1],5),LINE)
-		draw_rect(Rect2(bar[0],505,bar[1]*bar[2],5),Art.MINT)
-	_arsenal(player)
-	draw_rect(Rect2(326,491,308,32),Color(INK,0.84))
-	_label(Vector2(480,513),"WASD   이동      E   조사      ESC   작전 정보",13,DIM,KOREAN,true)
-	if game.state != game.State.ACTIVE:
-		return
+	if game.task_running:
+		var status: String = game.task_status()
+		var tint: Color = Art.MINT if waves or game.in_range() else Art.GOLD
+		_subtitle(Vector2(480,49),status,15,tint)
 	if game.nearest != Vector2.INF:
-		_plate(Rect2(369,344,222,37),Art.MINT)
-		_label(Vector2(480,369),"[ E ]   "+game.action_prompt(),15,Art.MINT,KOREAN,true)
-	if game.message_time > 0:
-		if game.speaker:
-			_plate(Rect2(144,389,672,76),Art.MINT)
-			_portrait(game.speaker - 1,Vector2(150,391),72)
-			_label(Vector2(237,414),"RECOVERED LOG   /   %02d" % game.logs.size(),12,Art.MINT)
-			_label(Vector2(237,442),game.message,15,PAPER,KOREAN)
-		else:
-			_plate(Rect2(157,407,646,43),Art.GOLD)
-			_label(Vector2(480,435),game.message,15,PAPER,KOREAN,true)
+		var site: Vector2 = view * game.nearest
+		var suit: Vector2 = view * game.player.position
+		var y: float = minf(site.y-72.0,suit.y-58.0)
+		if y < 82.0 or (game.sites[game.nearest] in [7,29] and maxf(site.y,suit.y) < 380.0):
+			y = maxf(site.y,suit.y)+53.0
+		var at := Vector2(clampf(site.x,98.0,862.0),roundf(y))
+		var prompt: String = game.action_prompt()
+		var width: float = KOREAN.get_string_size(prompt,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+		var left: float = roundf(at.x-width*0.5-16.0)
+		var accent: Color = Art.GOLD if game.nearest == game.task.pos else Art.MINT
+		draw_rect(Rect2(left-3,at.y-14,width+40,28),Color(INK,0.86))
+		draw_rect(Rect2(left,at.y-11,22,22),accent)
+		_label(Vector2(left+11,at.y+5),"E",14,INK,FACE,true)
+		_label(Vector2(left+29,at.y+5),prompt,14,PAPER,KOREAN)
 
-func _arsenal(player) -> void:
-	var accent: Color = Art.GOLD if player.boost > 0 else Art.MINT
-	_plate(Rect2(704,453,238,72),accent)
-	var heading := "ARSENAL  /  1–3"
-	if player.boost > 0:
-		heading += "  BOOST %dS" % ceili(player.boost)
-	_label(Vector2(718,469),heading,11,accent)
-	for slot_index: int in player.get_weapon_slot_count():
-		var weapon_id: String = player.get_weapon_id_for_slot(slot_index)
-		var owns: bool = player.owns_weapon(weapon_id)
-		var active: bool = player.active_weapon_id == weapon_id
-		var state := "ACTIVE" if active else ("READY" if owns else "LOCKED")
-		var tint: Color = accent if active else (PAPER if owns else DIM)
-		var mod_name: String = player.get_weapon_mod_name(weapon_id)
-		var mod_label := "  /  "+mod_name if mod_name != "" else ""
-		var row := "%d  %s   %s%s" % [slot_index+1,player.get_weapon_name(weapon_id),state,mod_label]
-		_label(Vector2(718,488+slot_index*17),row,11,tint)
+func _subtitle(at: Vector2, value: String, size_px: int, tint: Color) -> void:
+	at.x -= roundf(KOREAN.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px).x*0.5)
+	draw_string_outline(KOREAN,at,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size_px,5,Color(INK,0.9*tint.a))
+	_label(at,value,size_px,tint,KOREAN)
 
+func _caption() -> void:
+	if game.message_time > 0.0:
+		var fade: float = smoothstep(0.0,0.6,game.message_time)
+		_subtitle(Vector2(480,502),game.message,17,Color(PAPER,fade))
+		return
+	if game.arrival_time >= RADIO_DURATION or game.task_running or game.step_index > 0:
+		return
+	var alpha: float = smoothstep(0.45,0.95,game.arrival_time) * smoothstep(0.0,0.6,RADIO_DURATION-game.arrival_time)
+	var current: Dictionary = game.STAGES[game.stage]
+	var title: String = "%02d   /   %s" % [game.stage+1,current.name]
+	_subtitle(Vector2(480,473),title,14,Color(Regions.COLORS[game.biome()],alpha))
+	_subtitle(Vector2(480,502),current.radio,17,Color(PAPER,alpha))
+
+func _field_report() -> void:
+	draw_rect(SCREEN,Color(INK,0.93))
+	var current: Dictionary = game.STAGES[game.stage]
+	var tint: Color = Regions.COLORS[game.biome()]
+	var seconds: int = floori(game.play_time)
+	_label(Vector2(88,65),"FIELD   /   "+game.callsign(),14,Art.MINT)
+	_label(Vector2(792,65),"%02d : %02d" % [floori(seconds/60.0),seconds%60],16,DIM)
+	draw_line(Vector2(88,78),Vector2(872,78),LINE)
+	_label(Vector2(88,110),"%02d / %02d     %s" % [game.stage+1,game.STAGES.size(),Regions.NAMES[game.biome()]],13,tint,KOREAN)
+	_label(Vector2(86,146),current.name,24,PAPER,KOREAN)
+	var goal: String = game.task_status() if game.task_running else game.task.label
+	_label(Vector2(88,170),"%d / %d     %s" % [game.step_index+1,current.steps.size(),goal],14,Art.GOLD,KOREAN)
+	_label(Vector2(88,203),"장비  /  무기 강화",14,DIM,KOREAN)
+	Salvage.draw_icon(self,Vector2(447,198),Salvage.Kind.PART)
+	_label(Vector2(464,203),"부품  %d" % game.player.parts,14,Art.GOLD,KOREAN)
+	for slot: int in game.player.get_weapon_slot_count():
+		var weapon_id: String = game.player.get_weapon_id_for_slot(slot)
+		if game.player.owns_weapon(weapon_id):
+			_weapon_row(slot,weapon_id)
+	_map()
+	draw_line(Vector2(88,355),Vector2(872,355),LINE)
+	_label(Vector2(88,389),"대표단 기록     %d / %d" % [game.logs.size(),game.TRANSCRIPTS.size()],14,Art.MINT,KOREAN)
+	for i: int in game.logs.size():
+		_label(Vector2(88,421+30*i),game.TRANSCRIPTS[game.logs[i]],14,PAPER,KOREAN)
+	_button("작전 복귀","ESC")
+
+func _row_rect(slot: int) -> Rect2:
+	return Rect2(88,214+slot*45,442,42)
+
+func _upgrade_rect(slot: int) -> Rect2:
+	return Rect2(423,219+slot*45,100,32)
+
+func _weapon_at(mouse: Vector2) -> int:
+	for slot: int in game.player.get_weapon_slot_count():
+		var rect := _row_rect(slot)
+		if game.state == game.State.MOD_SELECT:
+			rect = Rect2(201+slot*190,185,168,86)
+		if rect.has_point(mouse) and game.player.owns_weapon(game.player.get_weapon_id_for_slot(slot)):
+			return slot
+	return -1
+
+func _weapon_row(slot: int, id: String) -> void:
+	var player = game.player
+	var selected: bool = id == player.active_weapon_id
+	var accent: Color = player.get_weapon_color(id)
+	var row := _row_rect(slot)
+	var area := _upgrade_rect(slot)
+	var mouse := get_local_mouse_position()
+	var p := row.position
+	var cost: int = player.upgrade_cost(id)
+	var ready: bool = cost > 0 and player.parts >= cost
+	draw_rect(row,Color(accent,0.14 if selected or row.has_point(mouse) else 0.04))
+	if selected:
+		draw_rect(Rect2(p,Vector2(3,42)),accent)
+	_label(p+Vector2(11,26),str(slot+1),13,DIM)
+	Art.weapon(self,id,p+Vector2(58,21),60)
+	_label(p+Vector2(99,17),player.get_weapon_name(id),14,accent if selected else PAPER)
+	_label(p+Vector2(222,17),"LV %d   %s" % [player.weapon_level(id),player.get_weapon_mod_name(id)],12,accent)
+	var info: String = player.upgrade_effect(id)
+	_label(p+Vector2(99,34),info if cost == 0 else "다음   "+info,12,DIM,KOREAN)
+	var color: Color = Art.GOLD if ready else LINE
+	draw_rect(area,Color(color,0.3 if ready and area.has_point(mouse) else 0.10))
+	draw_rect(area,Color(color,0.78),false)
+	if cost == 0:
+		_label(area.get_center()+Vector2(0,5),"MAX",13,accent,FACE,true)
+		return
+	var ink: Color = Art.GOLD if ready else DIM
+	_label(area.position+Vector2(10,21),"강화",13,ink,KOREAN)
+	_part_cost(area.position+Vector2(49,16),cost,ink)
+	if ready and selected:
+		_label(area.position+Vector2(82,21),"U",12,Art.GOLD)
 
 func _map_point(p: Vector2) -> Vector2:
-	return Vector2(869,69) + p / Regions.SPAN * Vector2(64,42)
+	return MAP_RECT.get_center() + p / Regions.SPAN * Vector2(142,94)
 
 func _map() -> void:
-	var center := Vector2(869,69)
+	var center := MAP_RECT.get_center()
 	var tint: Color = Regions.COLORS[game.biome()]
-	_plate(Rect2(796,17,146,104),tint)
-	draw_rect(Rect2(801,23,136,92),Color(tint,0.16))
+	draw_rect(MAP_RECT,Color(tint,0.08))
+	draw_rect(MAP_RECT,Color(tint,0.38),false)
 	for i in range(-2,3):
-		draw_line(center+Vector2(34*i,-44),center+Vector2(34*i,44),Color(LINE,0.45))
-		draw_line(center+Vector2(-66,22*i),center+Vector2(66,22*i),Color(LINE,0.45))
+		draw_line(center+Vector2(52*i,-109),center+Vector2(52*i,109),Color(LINE,0.45))
+		draw_line(center+Vector2(-156,36*i),center+Vector2(156,36*i),Color(LINE,0.45))
 	for p: Vector2 in game.sites:
 		if p == game.task.pos:
 			continue
@@ -257,7 +379,7 @@ func _map() -> void:
 	var you := _map_point(game.player.position)
 	if game.task_running and not game.task.has("waves"):
 		var radius: float = game.ESCORT_RADIUS if game.task.has("path") else game.HOLD_RADIUS
-		draw_arc(goal,radius*0.103,0,TAU,32,Art.GOLD,1,true)
+		draw_arc(goal,radius*142.0/Regions.SPAN.x,0,TAU,32,Art.GOLD,1,true)
 	draw_line(you,goal,Color(Art.GOLD,0.58),1,true)
 	draw_set_transform(goal,PI/4)
 	draw_rect(Rect2(-3,-3,6,6),Art.GOLD)
@@ -265,79 +387,38 @@ func _map() -> void:
 	draw_circle(you,3.5,Art.MINT)
 	draw_arc(you,6+sin(clock*3),0,TAU,24,Art.MINT,1,true)
 
-func _stage_card() -> void:
-	var index: int = game.stage
-	var current: Dictionary = game.STAGES[index]
-	var region: int = current.region
-	var accent: Color = Regions.COLORS[region]
-	draw_rect(SCREEN,Color(INK,0.73))
-	_plate(Rect2(146,46,668,448),accent)
-	_label(Vector2(184,84),"FIELD OPERATION    /    STAGE %02d OF %02d" % [index+1,game.STAGES.size()],15,accent)
-	_label(Vector2(182,135),current.name,32,PAPER,KOREAN)
-	_label(Vector2(184,162),Regions.NAMES[region],14,accent,KOREAN)
-	Art.glow(self,Vector2(719,115),63,accent,0.48)
-	Art.sprite(self,6 if index == game.Stage.SURVEY else Regions.BEASTS[region],Vector2(719,115),96)
-	draw_line(Vector2(184,183),Vector2(776,183),LINE,1)
-	_label(Vector2(184,213),current.brief,16,PAPER,KOREAN)
-	_label(Vector2(184,243),"목표 %d / %d    %s" % [game.step_index+1,current.steps.size(),game.task.label],14,Art.GOLD,KOREAN)
-	var width: float = 592.0 / float(game.STAGES.size())
-	for i: int in game.STAGES.size():
-		var x: float = 184.0 + i * width
-		var route_color: Color = Regions.COLORS[game.STAGES[i].region]
-		draw_rect(Rect2(x,271,width-6,5),route_color if i <= index else LINE)
-		_label(Vector2(x,301),"%02d" % (i+1),14,route_color if i <= index else DIM)
-		if i == index:
-			draw_circle(Vector2(x+30,296),3,route_color)
-	_button("작전 계속","ENTER")
-	draw_line(Vector2(184,404),Vector2(776,404),LINE,1)
-	if index == game.Stage.SURVEY:
-		_label(Vector2(184,435),"정찰 드론",15,accent,KOREAN)
-		_label(Vector2(184,462),"주황 표식 근처에서 E를 누르세요. 드론이 미니맵에 적을 표시합니다.",14,DIM,KOREAN)
-	else:
-		_label(Vector2(184,435),Regions.LABELS[region],15,accent,KOREAN)
-		_label(Vector2(184,462),Regions.ADVICE[region],14,DIM,KOREAN)
-
 func _mod_select() -> void:
 	draw_rect(SCREEN,Color(INK,0.86))
 	_plate(Rect2(150,72,660,394),Art.GOLD)
 	_label(Vector2(190,112),"RECOVERED ELITE    /    WEAPON MOD",14,Art.GOLD)
-	_label(Vector2(190,158),"무기 개조 장착",30,PAPER,KOREAN)
-	_label(Vector2(190,195),"개조할 무기를 1–3으로 고르고 부착물을 선택하세요.",15,DIM,KOREAN)
+	_label(Vector2(190,166),"무기 개조",30,PAPER,KOREAN)
 	for slot: int in game.player.get_weapon_slot_count():
 		var weapon_id: String = game.player.get_weapon_id_for_slot(slot)
 		var owns: bool = game.player.owns_weapon(weapon_id)
+		if not owns:
+			continue
 		var selected: bool = game.player.active_weapon_id == weapon_id
-		var tint: Color = Art.MINT if selected else (PAPER if owns else DIM)
-		var label := "%d  %s" % [slot+1,game.player.get_weapon_name(weapon_id)] if owns else "%d  LOCKED" % (slot+1)
-		_label(Vector2(194+slot*190,236),label,13,tint)
+		var tint: Color = Art.MINT if selected else PAPER
+		var label := "%d  %s" % [slot+1,game.player.get_weapon_name(weapon_id)]
+		Art.weapon(self,weapon_id,Vector2(285+slot*190,215),94)
+		_label(Vector2(285+slot*190,261),label,14,tint,FACE,true)
 	for index in 2:
 		var rect: Rect2 = MOD_CHOICE_A if index == 0 else MOD_CHOICE_B
 		var accent: Color = Art.GOLD if index == game.mod_choice else Art.MINT
 		_plate(rect,accent)
-		_label(rect.position+Vector2(17,30),"%d  %s" % [index+1,game.MOD_NAMES[index]],16,accent,KOREAN)
+		_label(rect.position+Vector2(17,30),game.MOD_NAMES[index],16,accent,KOREAN)
 		_label(rect.position+Vector2(17,60),game.MOD_DESCRIPTIONS[index],12,PAPER,KOREAN)
-	_label(Vector2(190,435),"현재 무기   "+game.player.get_weapon_name(game.player.active_weapon_id),13,Art.MINT,KOREAN)
 	_label(Vector2(695,435),"ENTER 장착   /   ESC 취소",12,Art.GOLD,KOREAN,true)
 
 func _report() -> void:
 	draw_rect(SCREEN,Color(INK,0.9))
-	var heading := "ON STANDBY"
-	var info := "STAGE %02d / %02d    %s    ·    %s" % [game.stage+1,game.STAGES.size(),game.STAGES[game.stage].name,game.task.label]
-	var action := "작전 복귀"
-	var tint := Art.MINT
-	if game.state == game.State.PAUSED:
-		_plate(HELP,Art.MINT)
-		_label(Vector2(30,111),"H   교전 안내",14,Art.MINT,KOREAN)
-		for i: int in game.logs.size():
-			_label(Vector2(480,416+25*i),game.TRANSCRIPTS[game.logs[i]],14,DIM,KOREAN,true)
-	if game.state == game.State.KIA:
-		heading = "SIGNAL LOST"
-		info = "장비와 기록을 인계했습니다. 다음 목표   /   %s" % game.task.label
-		action = "다음 대원 투입"
-		tint = Art.PINK
-	elif game.state == game.State.COMPLETE:
+	var heading := "SIGNAL LOST"
+	var info: String = "장비와 기록 인계   /   %s" % game.task.label
+	var action := "다음 대원 투입"
+	var tint := Art.PINK
+	if game.state == game.State.COMPLETE:
 		heading = "SIGNAL RESTORED"
-		info = "구조 완료   /   스테이지 %d개 통과   ·   대원 %d명 투입   ·   지상에 신호 하나가 남아 있다." % [game.STAGES.size(),RunState.operative_number]
+		info = "구조 완료   /   대원 %d명 투입   /   지상에 신호 하나가 남아 있다." % RunState.operative_number
 		action = "새 작전"
 		tint = Art.GOLD
 	_label(Vector2(480,167),"FEDERATION    /    "+game.callsign(),16,tint,FACE,true)

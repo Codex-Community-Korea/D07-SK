@@ -22,6 +22,8 @@ pyftsubset /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc --font-number=
 - `assets/field/ground.png`는 위쪽에 균류 숲과 설원, 아래쪽에 사막과 정글이 있는 2×2 시트다. `forest.gd`가 스테이지별 지면 셀과 색을 `terrain.gdshader`에 전달한다.
 - `assets/field/biomes.png`는 투명 배경의 4×4 시트다. 첫 세 줄에는 각각 설원, 사막, 정글의 생물과 지형이 있다. 마지막 줄에는 착륙선의 닫힌 모습과 열린 모습, 예물함, 신호 장치가 있다. `art.gd`에서 16~31번을 사용한다.
 
+무기 세 종은 프로젝트용으로 그린 80×32 투명 픽셀 스프라이트다. pulse_rifle.png, scattergun.png, arc_repeater.png 모두 손잡이 기준점은 (24, 13), 총구는 (78, 13)이다. ranger_suit.png는 기존 atlas.png의 첫 두 대원 동작에서 고정된 소총을 분리한 그림이다. 원본 시트는 그대로 유지한다.
+
 ## 추가 소재를 찾을 때
 
 | 어디에서 | 찾는 방법 | 이 프로젝트에 쓰는 법 |

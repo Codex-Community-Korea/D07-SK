@@ -14,6 +14,7 @@ const DASH_DURATION: float = 0.12
 const DASH_COOLDOWN: float = 1.0
 const FIRE_INTERVAL: float = 0.24
 const WEAPON_IDS: Array[String] = ["pulse_rifle", "scattergun", "arc_repeater"]
+const UPGRADE_COSTS := [2, 4]
 const WEAPON_DATA: Dictionary = {
 	"pulse_rifle": {
 		"name": "PULSE RIFLE",
@@ -54,6 +55,8 @@ var _hit_flash: float = 0.0
 var weapon_inventory: Array[String] = ["pulse_rifle"]
 var active_weapon_id: String = "pulse_rifle"
 var weapon_mods: Dictionary = {}
+var weapon_levels: Dictionary = {}
+var parts := 0
 
 
 func _ready() -> void:
@@ -66,7 +69,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
-	look_at(get_global_mouse_position())
+	rotation = aim_origin().direction_to(get_global_mouse_position()).angle()
 	_dash_timer = maxf(0.0, _dash_timer - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
@@ -136,8 +139,43 @@ func reset_arsenal() -> void:
 	weapon_inventory = ["pulse_rifle"]
 	active_weapon_id = "pulse_rifle"
 	weapon_mods.clear()
+	weapon_levels.clear()
+	parts = 0
 	_fire_cooldown = 0.0
 	arsenal_changed.emit()
+
+
+func weapon_level(weapon_id: String) -> int:
+	return int(weapon_levels.get(weapon_id, 1))
+
+
+func upgrade_cost(weapon_id: String) -> int:
+	var index: int = weapon_level(weapon_id) - 1
+	return UPGRADE_COSTS[index] if index < UPGRADE_COSTS.size() else 0
+
+
+func upgrade_effect(weapon_id: String) -> String:
+	if weapon_level(weapon_id) == 1:
+		return "연사 속도 +25%"
+	match weapon_id:
+		"pulse_rifle":
+			return "위력 +1"
+		"scattergun":
+			return "한 번에 7발"
+		"arc_repeater":
+			return "적 1회 관통"
+	return ""
+
+
+func upgrade_weapon(weapon_id: String) -> bool:
+	var cost: int = upgrade_cost(weapon_id)
+	if not owns_weapon(weapon_id) or cost == 0 or parts < cost:
+		return false
+	parts -= cost
+	weapon_levels[weapon_id] = weapon_level(weapon_id) + 1
+	arsenal_changed.emit()
+	queue_redraw()
+	return true
 
 
 func apply_weapon_mod(weapon_id: String, mod_id: String) -> void:
@@ -170,6 +208,8 @@ func get_weapon_name(weapon_id: String) -> String:
 func get_weapon_cooldown(weapon_id: String) -> float:
 	var weapon: Dictionary = WEAPON_DATA.get(weapon_id, {})
 	var cooldown := float(weapon.get("cooldown", FIRE_INTERVAL))
+	if weapon_level(weapon_id) >= 2:
+		cooldown *= 0.8
 	match str(weapon_mods.get(weapon_id, "")):
 		"overclock":
 			cooldown *= 1.38
@@ -193,6 +233,14 @@ func get_weapon_color(weapon_id: String) -> Color:
 	return color
 
 
+func aim_origin() -> Vector2:
+	return global_position
+
+
+func muzzle_position() -> Vector2:
+	return aim_origin() + Vector2.RIGHT.rotated(rotation) * 20.0
+
+
 func _fire_pulse() -> void:
 	if projectile_scene == null:
 		return
@@ -201,6 +249,11 @@ func _fire_pulse() -> void:
 	var spread_degrees: float = float(weapon["spread_degrees"])
 	var projectile_speed: float = float(weapon["speed"])
 	var projectile_damage: int = int(weapon["damage"])
+	var final_tier: bool = weapon_level(active_weapon_id) >= 3
+	if final_tier and active_weapon_id == "pulse_rifle":
+		projectile_damage += 1
+	if final_tier and active_weapon_id == "scattergun":
+		pellet_count += 2
 	match str(weapon_mods.get(active_weapon_id, "")):
 		"overclock":
 			projectile_damage += 1
@@ -209,12 +262,20 @@ func _fire_pulse() -> void:
 			spread_degrees *= 0.45
 			projectile_speed *= 1.2
 	var spread_step: float = deg_to_rad(spread_degrees) / float(maxi(1, pellet_count - 1))
+	# Spawn the entire spread at the same muzzle, stopping at close cover.
+	var muzzle := muzzle_position()
+	var query := PhysicsRayQueryParameters2D.create(global_position, muzzle, collision_mask, [get_rid()])
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		muzzle = hit.position
 	for pellet_index: int in range(pellet_count):
 		var spread_offset: float = (float(pellet_index) - (float(pellet_count) - 1.0) * 0.5) * spread_step
 		var direction: Vector2 = Vector2.RIGHT.rotated(rotation + spread_offset)
 		var projectile: PulseProjectile = projectile_scene.instantiate() as PulseProjectile
 		projectile.setup(direction, projectile_damage, projectile_speed, weapon["color"])
-		projectile.position = global_position + direction * 20.0
+		if final_tier and active_weapon_id == "arc_repeater":
+			projectile.pierces = 1
+		projectile.position = muzzle
 		get_tree().current_scene.add_child(projectile)
 
 

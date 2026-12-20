@@ -1,7 +1,6 @@
 extends Control
 
 const Art = preload("res://expedition/art.gd")
-const CREW = preload("res://assets/field/crew.png")
 const KEY_ART = preload("res://assets/field/signal.png")
 const FACE = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
 const KOREAN = preload("res://assets/fonts/FieldSans.otf")
@@ -12,9 +11,14 @@ const INK = Color("071423")
 const BUTTON = Rect2(59, 375, 222, 46)
 const SCREEN = Rect2(0,0,960,540)
 const Regions = preload("res://expedition/regions.gd")
+const Field = preload("res://expedition/forest.gd")
+const PASSAGES := {
+	Regions.DESERT: "조종사가 남긴 신호가 사막 쪽으로 이어진다.",
+	Regions.JUNGLE: "발신기 기록에 정글 속 의무소가 남아 있다.",
+	Regions.ARCTIC: "생존자의 마지막 좌표는 설원 한가운데다."
+}
 const CHAPTERS = preload("res://assets/field/chapters.png")
-const HELP := Rect2(18,88,111,34)
-const CLOSE := Rect2(743,62,45,44)
+const CREW = preload("res://assets/field/crew.png")
 const MOD_CHOICE_A := Rect2(204,310,262,92)
 const MOD_CHOICE_B := Rect2(494,310,262,92)
 const SKIP := Rect2(796,16,144,36)
@@ -29,13 +33,13 @@ const STORY = [
 	["04    /    RESCUE", "구조 명령", "지구는 신호가 끊긴 좌표로 정예 구조대를 급파했다.",
 	"네가 첫 번째 투입 대원이다. 실종된 대표단을 찾아 지구로 데려와라."]
 ]
-const KEYS = [
-	["마우스 + 좌클릭","적을 조준하고 왼쪽 버튼을 누르고 있으면 연속 사격합니다."],
-	["W A S D","상하좌우로 이동합니다. 이동 중 Space를 눌러 회피하세요."],
-	["우클릭","중력 파동으로 적을 밀어냅니다. 재사용까지 3초가 걸립니다."],
-	["E","신호에 연결하거나 시신과 보급품을 수색합니다."],
-	["1 / 2 / 3","보유한 무기로 전환합니다."],
-	["Esc  /  R","작전 정보와 기록을 봅니다. 전사하면 R로 다음 대원을 보냅니다."]
+const BRIEFING = [
+	["교전 지시", "이 행성의 토착 생물은 모두 적대적이다.",
+	"장치를 가동하면 소리를 따라 접근한다."],
+	["정찰 드론", "착륙선 동쪽에 우리 정찰 드론이 대기 중이다.",
+	"연결하면 적의 접근을 알리고 지도에 위치를 표시한다."],
+	["대표단 수색", "조종사와 의무관의 신호를 추적해라.",
+	"두 기록을 회수하고 중계기로 구조 좌표를 송신해라."]
 ]
 @onready var game = get_parent().get_parent()
 var clock := 0.0
@@ -62,11 +66,11 @@ func _button(value: String, shortcut: String) -> void:
 
 func _button_rect() -> Rect2:
 	match game.state:
-		game.State.BRIEFING:
+		game.State.TITLE:
 			return BUTTON
-		game.State.GUIDE:
-			return Rect2(367,428,222,46)
-		game.State.STORY, game.State.LANDING:
+		game.State.PAUSED:
+			return Rect2(650,440,222,46)
+		game.State.STORY, game.State.BRIEFING:
 			return NEXT
 	return Rect2(369,332,222,46)
 
@@ -97,9 +101,87 @@ func _story() -> void:
 	_label(Vector2(43,433),page[1],30,PAPER,KOREAN)
 	_label(Vector2(45,469),page[2],18,PAPER,KOREAN)
 	_label(Vector2(45,500),page[3],18,DIM,KOREAN)
+	_next_page(accent,false)
+
+func _next_page(accent: Color, landing: bool) -> void:
 	draw_rect(NEXT,Color(accent,0.16 if NEXT.has_point(get_local_mouse_position()) else 0.06))
 	draw_rect(NEXT,Color(accent,0.6),false)
-	_label(Vector2(834,494),"착륙   ENTER" if i == 3 else "다음   ENTER",15,accent,KOREAN,true)
+	_label(Vector2(834,494),"착륙   ENTER" if landing else "다음   ENTER",15,accent,KOREAN,true)
+
+func _briefing() -> void:
+	var index: int = game.chapter
+	var page: Array = BRIEFING[index]
+	var tint: Color = [Art.PINK,Art.MINT,Art.GOLD][index]
+	var progress: float = game.elapsed/game.CHAPTER_LENGTH
+	draw_rect(SCREEN,INK)
+	_label(Vector2(54,46),"MISSION BRIEFING     /     "+game.callsign(),15,Art.MINT)
+	draw_line(Vector2(54,70),Vector2(906,70),LINE)
+	# One short transmission at a time. The briefing does not cover the landing.
+	for i in 13:
+		var h: float = 2.0+absf(sin(clock*7+i*1.8))*(19-absf(6-i)*2.8)
+		draw_rect(Rect2(55+i*4,170-h*0.5,2,h),Art.MINT)
+	_label(Vector2(120,176),"관제소",16,Art.MINT,KOREAN)
+	_label(Vector2(52,237),page[0],40,PAPER,KOREAN)
+	_label(Vector2(55,292),page[1],18,PAPER,KOREAN)
+	_label(Vector2(55,326),page[2],18,DIM,KOREAN)
+	var center := Vector2(719,266)
+	_scope(center,tint)
+	match index:
+		0:
+			Art.shadow(self,center+Vector2(46,55),58)
+			Art.sprite(self,5,center+Vector2(46,-14+sin(clock*2.2)*2),173)
+			Art.shadow(self,center+Vector2(-57,64),54)
+			Art.sprite(self,4,center+Vector2(-56,17+sin(clock*3)*2),145)
+		1:
+			_drone_scan(center)
+		2:
+			_crew_signal(center+Vector2(-78,-8),1,"조종사")
+			_crew_signal(center+Vector2(78,-8),2,"의무관")
+	var segment: float = 594.0/BRIEFING.size()
+	for i in BRIEFING.size():
+		var x: float = 55.0+segment*i
+		draw_rect(Rect2(x,486,segment-7,3),LINE)
+		draw_rect(Rect2(x,486,(segment-7)*clampf(index+progress-i,0,1),3),Art.MINT)
+	_skip()
+	_next_page(Art.MINT,index == BRIEFING.size()-1)
+	draw_rect(SCREEN,Color(INK,1.0-smoothstep(0.0,0.32,game.elapsed)))
+
+func _scope(center: Vector2, tint: Color) -> void:
+	Art.glow(self,center,211,tint,0.13)
+	for i in range(-4,5):
+		var offset: float = i*34.0
+		var span: float = sqrt(154.0*154.0-offset*offset)
+		draw_line(center+Vector2(offset,-span),center+Vector2(offset,span),Color(tint,0.09))
+		draw_line(center+Vector2(-span,offset),center+Vector2(span,offset),Color(tint,0.09))
+	draw_arc(center,154,0,TAU,112,Color(tint,0.36),1.2,true)
+	for i in 48:
+		var ray := Vector2.from_angle(i*TAU/48.0)
+		draw_line(center+ray*159,center+ray*(168 if i%4 == 0 else 162),Color(tint,0.55),1.3,true)
+	var angle: float = clock*0.63
+	draw_arc(center,154,angle,angle+0.65,20,tint,2.5,true)
+
+func _drone_scan(center: Vector2) -> void:
+	var drone := center+Vector2(-20,6*sin(clock*2.7))
+	var contact := center+Vector2(111,-67)
+	var angle := drone.angle_to_point(contact)
+	var pulse: float = fmod(clock,1.2)/1.2
+	Art.glow(self,contact,22,Art.PINK,0.58)
+	draw_circle(contact,4,Art.PINK)
+	draw_arc(drone,75+30*pulse,angle-0.55,angle+0.55,28,Color(Art.PINK,1.0-pulse),3,true)
+	Art.glow(self,drone,95,Art.MINT,0.27)
+	Art.sprite(self,6,drone,165)
+
+func _crew_signal(center: Vector2, cell: int, role: String) -> void:
+	# Sample the pilot and medic from the same sheet as the operative.
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for i in 56:
+		var ray := Vector2.from_angle(i*TAU/56.0)
+		points.append(center+ray*63.0)
+		uvs.append(Vector2((cell+0.5+ray.x*0.49)/3.0,0.5+ray.y*0.49))
+	draw_colored_polygon(points,Color.WHITE,uvs,CREW)
+	draw_arc(center,65,0,TAU,64,Art.GOLD,1.5,true)
+	_label(center+Vector2(0,91),role,15,PAPER,KOREAN,true)
 
 func _pan_landing() -> void:
 	var t: float = game.elapsed
@@ -134,7 +216,7 @@ func _landing() -> void:
 		var step := smoothstep(2.95,3.95,t)
 		var feet := touchdown + Vector2(0,48*step)
 		Art.shadow(self,feet+Vector2(0,19),18)
-		Art.sprite(self,int(step*6)%2,feet-Vector2(5,7),68)
+		Art.operative(self,feet,int(step*6)%2,game.player.active_weapon_id)
 	if t > 3.25:
 		var survey: Vector2 = game.get_canvas_transform() * game.SURVEY_SITE
 		var scan := smoothstep(3.25,4.15,t)
@@ -144,33 +226,81 @@ func _landing() -> void:
 	draw_rect(Rect2(0,448,960,92),Color(INK,0.95))
 	_label(Vector2(33,40),"01    /    PLANETFALL      +      "+game.callsign(),16,Art.MINT)
 	_label(Vector2(35,486),"균류 숲   /   하강 중" if t<2.3 else "착륙 완료   /   정예 대원 투입",20,PAPER,KOREAN)
-	_label(Vector2(35,515),"고도  %03d m" % roundi(height/3) if t<2.3 else "관제소   /   정찰 드론의 신호를 확인하세요.",14,DIM,KOREAN)
+	_label(Vector2(35,515),"고도  %03d m" % roundi(height/3) if t<2.3 else "관제소   /   지상 교신 연결 중",14,DIM,KOREAN)
 	_skip()
 
-func _guide() -> void:
-	draw_rect(SCREEN,Color(INK,0.67))
-	_plate(Rect2(165,50,630,441),Art.GOLD)
-	draw_rect(CLOSE,Color(PAPER,0.14 if CLOSE.has_point(get_local_mouse_position()) else 0.04))
-	for side in [-1,1]:
-		draw_line(CLOSE.get_center()-Vector2(7,side*7),CLOSE.get_center()+Vector2(7,side*7),PAPER,2,true)
-	var region: int = game.biome()
-	var alert: bool = game.first_contact
-	var heading: String = "착륙지 안전 확보" if alert else Regions.LABELS[region]
-	var tip: String = "정찰 드론에 연결해 현장 지도를 확보하세요. 조사 후 적이 접근합니다." if alert else Regions.ADVICE[region]
-	_label(Vector2(196,84),"FIELD MANUAL    /    FIRST CONTACT" if alert else "FIELD MANUAL    /    "+Regions.NAMES[region],13,Art.GOLD,KOREAN)
-	_label(Vector2(195,124),heading,27,PAPER,KOREAN)
-	Art.sprite(self,4 if alert else Regions.BEASTS[region],Vector2(669,106),78)
-	_label(Vector2(196,156),tip,15,DIM,KOREAN)
-	for i in KEYS.size():
-		var y := 176+i*34
-		draw_rect(Rect2(195,y,118,30),Color(Art.MINT,0.09))
-		_label(Vector2(254,y+21),KEYS[i][0],14,Art.MINT,KOREAN,true)
-		_label(Vector2(325,y+21),KEYS[i][1],14,PAPER,KOREAN)
-	_label(Vector2(196,390),"주황은 목표, 청록은 보급품입니다. 장치를 켜면 원 안에서 방어하세요.",15,Art.GOLD,KOREAN)
-	_label(Vector2(196,413),"전사해도 완료한 목표와 장비가 남습니다. H로 지역별 적을 확인하세요.",14,DIM,KOREAN)
-	_button("안내 닫기","ENTER")
+func _crossing() -> void:
+	var t: float = game.elapsed
+	var outgoing: int = game.biome()
+	if not game.crossing_biomes() or t < game.SECTOR_FADE:
+		_weather(outgoing)
+		draw_rect(SCREEN,Color(INK,smoothstep(0.0,game.SECTOR_FADE,t)))
+		return
+	var incoming: int = game.STAGES[game.stage+1].region
+	var ratio: float = (t-game.SECTOR_FADE)/(game.BIOME_CROSSING-game.SECTOR_FADE)
+	var scroll: float = ratio*720.0
+	_crossing_ground(outgoing,incoming,scroll)
+	# The path is bordered by the old biome on the left and the new one on the right.
+	for i in 8:
+		var x: float = [30,184,472,680,956,1127,1428,1630][i]
+		var region: int = outgoing if x < 840 else incoming
+		var pos := Vector2(x-scroll,128.0+sin(i*2.5)*30)
+		var size: float = [176,112,191,142,151,211,118,184][i]
+		Art.shadow(self,pos+Vector2(0,size*0.26),size*0.29)
+		Art.sprite(self,Regions.DECOR[region][i%3],pos,size,Color("d5dce4"))
+	_crossing_team(scroll,ratio)
+	for i in 6:
+		var x: float = [40,387,658,1080,1390,1730][i]
+		var region: int = outgoing if x < 900 else incoming
+		var pos := Vector2(x-1.17*scroll,475.0+cos(i*2.3)*24)
+		Art.sprite(self,Regions.DECOR[region][i%3],pos,237+31*(i%2),Color("94a2b6"))
+	var change: float = smoothstep(0.25,0.75,ratio)
+	_weather(outgoing,1.0-change)
+	_weather(incoming,change)
+	draw_rect(Rect2(0,0,960,55),INK)
+	draw_rect(Rect2(0,467,960,73),INK)
+	_label(Vector2(480,509),PASSAGES[incoming],17,PAPER,KOREAN,true)
+	var visibility: float = smoothstep(0.0,0.14,ratio)*(1.0-smoothstep(0.85,1.0,ratio))
+	draw_rect(SCREEN,Color(INK,1.0-visibility))
 
-func _weather(region: int) -> void:
+func _crossing_ground(outgoing: int, incoming: int, scroll: float) -> void:
+	# Overlap two crops of the existing ground atlas across a soft diagonal seam.
+	var cell: Vector2 = Field.GROUND.get_size()*0.5
+	var origin: Vector2 = Field.CELLS[outgoing]*cell + cell*Vector2(0.01,0.26)
+	var src := Rect2(origin,cell*Vector2(0.98,0.48))
+	draw_texture_rect_region(Field.GROUND,Rect2(-scroll,0,1120,540),src,Color("9ba5b0"))
+	var corners := [
+		Vector2(560,0),Vector2(1020,0),Vector2(1680,0),
+		Vector2(650,540),Vector2(1110,540),Vector2(1680,540)
+	]
+	for i in 2:
+		var points := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var colors := PackedColorArray()
+		for index: int in [i,i+1,i+4,i+3]:
+			var p: Vector2 = corners[index]
+			points.append(p-Vector2(scroll,0))
+			var uv := Vector2(0.01+(p.x-560.0)*0.98/1120.0,0.26+p.y*0.48/540.0)
+			uvs.append((Field.CELLS[incoming]+uv)*0.5)
+			colors.append(Color(0.66,0.71,0.75,0.0 if index%3 == 0 else 1.0))
+		draw_polygon(points,colors,uvs,Field.GROUND)
+
+func _crossing_team(scroll: float, ratio: float) -> void:
+	var feet := Vector2(387+ratio*186,298+sin(ratio*TAU)*13)
+	var stride: float = (feet.x+scroll)/33.0
+	for i in 6:
+		var step: int = floori(stride)-i
+		var age: float = stride-step
+		var mark := Vector2(step*33.0-scroll,298+sin((step*33.0-387.0)/906.0*TAU)*13+(-4 if step%2 else 4))
+		draw_line(mark-Vector2(6,0),mark+Vector2(4,0),Color(INK,0.47*(1.0-age/6.0)),4,true)
+	Art.shadow(self,feet,27)
+	Art.operative(self,feet-Vector2(0,28+absf(sin(stride*PI))*3),floori(stride)%2,game.player.active_weapon_id,95.0/68.0)
+	var drone := feet+Vector2(122+12*sin(ratio*TAU),-68+sin(clock*4)*5)
+	Art.shadow(self,Vector2(drone.x,feet.y-5),14)
+	Art.glow(self,drone,36,Art.MINT,0.4)
+	Art.sprite(self,6,drone,47)
+
+func _weather(region: int, opacity := 1.0) -> void:
 	var tint: Color = Regions.COLORS[region]
 	for i in 55:
 		var p: Vector2 = Vector2(193.1*i,76*i) - game.player.position*0.4
@@ -178,15 +308,15 @@ func _weather(region: int) -> void:
 		match region:
 			Regions.ARCTIC:
 				p += Vector2(28*clock+sin(clock+i)*18, clock*speed*7)
-				draw_circle(p.posmodv(SCREEN.size),1.1+i%3*0.6,Color(PAPER,0.72))
+				draw_circle(p.posmodv(SCREEN.size),1.1+i%3*0.6,Color(PAPER,0.72*opacity))
 			Regions.DESERT:
 				p += Vector2(clock*speed*19,sin(i+clock)*7)
 				p = p.posmodv(SCREEN.size)
-				draw_line(p,p+Vector2(speed*2,1),Color("ffd59f",0.34),1.4)
+				draw_line(p,p+Vector2(speed*2,1),Color("ffd59f",0.34*opacity),1.4)
 			Regions.JUNGLE:
 				p += Vector2(-clock*38,clock*speed*24)
 				p = p.posmodv(SCREEN.size)
-				draw_line(p,p+Vector2(-2,11),Color("befff5",0.29),1)
+				draw_line(p,p+Vector2(-2,11),Color("befff5",0.29*opacity),1)
 			_:
 				p += Vector2(sin(clock*0.42+i)*13,-clock*speed)
-				draw_circle(p.posmodv(SCREEN.size),0.65+i%3*0.4,Color(tint,0.3+0.21*sin(clock+i)))
+				draw_circle(p.posmodv(SCREEN.size),0.65+i%3*0.4,Color(tint,(0.3+0.21*sin(clock+i))*opacity))
