@@ -42,7 +42,7 @@ offset_right = -20.0
 offset_bottom = -14.0
 theme_override_colors/font_color = Color(0.52, 0.64, 0.7, 1)
 theme_override_font_sizes/font_size = 12
-text = "WASD MOVE   •   ARROWS AIM   •   F FIRE   •   SPACE DASH"
+text = "WASD MOVE   •   MOUSE AIM   •   LMB FIRE   •   SPACE DASH"
 horizontal_alignment = 2
 
 [node name="GameOver" type="Label" parent="HUD"]
