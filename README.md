@@ -11,11 +11,9 @@
 **LOST SIGNAL**은 조종사 이도현과 의무관 한수진이 남긴 기록을 따라 통역관 류서린을 찾는 1인용 탑다운 SF 슈팅 게임이다. 네 지역의 여덟 임무를 거치며 무전과 현장의 흔적을 대조한다. 마지막에 누구와 이륙하느냐에 따라 세 가지 결말과 후일담이 갈린다.
 
 ## 실행 방법
-
-1. [main ZIP](https://github.com/Codex-Community-Korea/D07-SK/archive/refs/heads/main.zip)을 내려받아 압축을 푼다.
-2. **Godot 4.8 일반판**에서 가져오기를 선택하고 최상위 폴더의 `project.godot`을 연다. 별도 플러그인이나 API 키는 필요 없다.
-3. 가져오기가 끝나면 **F5**로 프로젝트 전체를 실행한다. 시작 씬은 `expedition/mission.tscn`이다.
-4. **작전 시작 → 프롤로그 6장 → 브리핑 3장 → 착륙** 순서로 진행한다. 도입부는 자동으로 넘어가지 않는다. **Enter**를 한 번씩 누르거나 **다음**을 클릭한다.
+0. 윈도우 환경에서만 실행 가능.
+1. [index ZIP](https://drive.google.com/file/d/1Zxcdh82VsVM0JxlJKQiopY4fJKTX5cQ2/view?usp=sharing)을 내려받아 압축을 푼다.
+2. index.exe를 실행한다.
 
 ## 조작 방법
 
