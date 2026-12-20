@@ -6,7 +6,7 @@
 |---|---|---|
 | D조 | D07 | SK |
 
-[제출 보고서 PDF (4쪽)](LOST_SIGNAL.pdf) · [상세 플레이 안내](expedition/README.md) · [에셋 기록](expedition/ASSETS.md)
+[제출 보고서 PDF (5쪽)](LOST_SIGNAL.pdf) · [상세 플레이 안내](expedition/README.md) · [에셋 기록](expedition/ASSETS.md)
 
 우주연맹에 가입한 인류는 토머스 행성과 수교를 맺고 첫 대표단을 보낸다. 함선이 연맹 관할 밖에서 추락한 뒤 대표단의 통신이 끊겼다. 정예 구조대는 네 지역에 남은 신호를 따라 시신과 기록을 찾고 구조 좌표를 전송한다.
 
@@ -104,7 +104,7 @@ HUD에 현재 총의 그림과 이름, 레벨, 부착물 약칭, 부품 수가 �
 | 수색 신호음과 적 접근음 | [mission.gd](expedition/mission.gd)에서 직접 합성 | 외부 음원 미사용 |
 
 ## OpenAI API 키 관리
-
 게임 자체는 OpenAI API를 호출하지 않습니다. 별도 개발 도구에서 API를 사용할 때만 Windows 사용자 환경변수 **OPENAI_API_KEY**를 설정하고 터미널을 다시 엽니다. 도구는 환경변수에서만 값을 읽도록 합니다.
 
 [env.example](env.example)은 변수명만 담은 예시입니다. 실제 키를 소스, 예시 파일, Godot 리소스나 배포 빌드에 넣지 마세요. 로컬 .env 파일은 Git에서 제외하며 Godot이 자동으로 읽지 않습니다.
+
